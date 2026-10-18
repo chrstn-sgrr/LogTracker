@@ -1,8 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
-import { ScrollView, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { SessionExerciseCard } from "@/components/session-exercise-card";
-import { Button, Card, Muted, Title } from "@/components/ui";
+import { Button, Card, Label, Muted, Title } from "@/components/ui";
 import {
   formatDateTime,
   formatWeight,
@@ -26,12 +26,33 @@ export default function WorkoutScreen() {
   const removeSet = useAppStore((s) => s.removeSet);
   const finishSession = useAppStore((s) => s.finishSession);
   const discardSession = useAppStore((s) => s.discardSession);
+  const restDurationSeconds = useAppStore((s) => s.restDurationSeconds);
+
+  const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
+  const [restRemaining, setRestRemaining] = useState(0);
+
+  useEffect(() => {
+    if (restEndsAt === null) return;
+    const id = setInterval(() => {
+      const remaining = Math.max(
+        0,
+        Math.ceil((restEndsAt - Date.now()) / 1000),
+      );
+      setRestRemaining(remaining);
+      if (remaining <= 0) {
+        setRestEndsAt(null);
+        clearInterval(id);
+      }
+    }, 1000);
+    return () => clearInterval(id);
+  }, [restEndsAt]);
 
   useEffect(() => {
     if (session && session.endedAt !== null) {
       router.replace("/(tabs)");
     }
-  }, [session?.endedAt, session, id]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.endedAt]);
 
   if (!session) {
     return (
@@ -51,10 +72,32 @@ export default function WorkoutScreen() {
   return (
     <View className="flex-1 bg-zinc-950">
       <ScrollView contentContainerClassName="gap-4 p-4">
-        <Muted>
-          {formatDateTime(session.startedAt)} ·{" "}
-          {formatWeight(sessionVolume(session), unit)} volume
-        </Muted>
+        <View>
+          <Muted>{formatDateTime(session.startedAt)}</Muted>
+          <View className="mt-1 flex-row items-baseline gap-2">
+            <Text className="text-3xl font-bold text-zinc-50 tabular-nums">
+              {formatWeight(sessionVolume(session, unit), unit)}
+            </Text>
+            <Label>volume</Label>
+          </View>
+        </View>
+
+        {restEndsAt !== null && (
+          <View className="rounded-xl border border-accent/40 bg-zinc-900 p-4">
+            <Label>Rest</Label>
+            <View className="mt-1 flex-row items-center justify-between">
+              <Text className="text-3xl font-bold text-accent tabular-nums">
+                {restRemaining}s
+              </Text>
+              <Pressable
+                onPress={() => setRestEndsAt(null)}
+                className="rounded-lg border border-zinc-700 px-4 py-2 active:bg-zinc-800"
+              >
+                <Text className="text-sm font-bold text-zinc-100">Skip</Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
 
         {session.exercises.length === 0 && (
           <Card>
@@ -76,9 +119,14 @@ export default function WorkoutScreen() {
               session.startedAt,
             )}
             editable
-            onChangeSet={(setId, patch) =>
-              markDone(session.id, entry.id, setId, patch)
-            }
+            onChangeSet={(setId, patch) => {
+              const target = entry.sets.find((s) => s.id === setId);
+              if (patch.done === true && !target?.done) {
+                setRestEndsAt(Date.now() + restDurationSeconds * 1000);
+                setRestRemaining(restDurationSeconds);
+              }
+              markDone(session.id, entry.id, setId, patch);
+            }}
             onRemoveSet={(setId) => removeSet(session.id, entry.id, setId)}
             onAddSet={() => addSet(session.id, entry.id)}
             onRemoveExercise={() =>

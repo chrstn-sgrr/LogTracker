@@ -23,13 +23,13 @@ export function lastPerformanceFor(
   return null;
 }
 
-/** Total volume (weight x reps) over completed sets. */
-export function sessionVolume(session: Session): number {
+/** Total volume (weight x reps) over completed sets, converted to `unit`. */
+export function sessionVolume(session: Session, unit: Unit): number {
   let volume = 0;
   for (const entry of session.exercises) {
     for (const set of entry.sets) {
       if (set.done) {
-        volume += set.weight * set.reps;
+        volume += convertWeight(set.weight, set.unit, unit) * set.reps;
       }
     }
   }

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { router } from "expo-router";
 import { ScrollView, Text, View } from "react-native";
-import { Button, Input, Muted } from "@/components/ui";
+import { Button, Input, Label, Muted } from "@/components/ui";
 import { MUSCLE_GROUPS } from "@/types";
 import type { Exercise } from "@/types";
 import { useAppStore } from "@/store";
@@ -46,11 +46,9 @@ export default function ExercisesScreen() {
           <Muted>No exercises yet.</Muted>
         )}
         {sections.map((section) => (
-          <View key={section.title}>
-            <Text className="pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-zinc-500">
-              {section.title}
-            </Text>
-            <View className="overflow-hidden rounded-2xl border border-zinc-800">
+          <View key={section.title} className="pt-2">
+            <Label>{section.title}</Label>
+            <View>
               {section.data.map((exercise, i) => (
                 <ExerciseRow key={exercise.id} exercise={exercise} first={i === 0} />
               ))}
@@ -68,12 +66,14 @@ export default function ExercisesScreen() {
 function ExerciseRow({ exercise, first }: { exercise: Exercise; first: boolean }) {
   return (
     <View
-      className={`bg-zinc-900 px-4 py-3 ${first ? "" : "border-t border-zinc-800"}`}
+      className={`py-3.5 ${first ? "" : "border-t border-zinc-800/60"}`}
     >
       <View className="flex-row items-center justify-between">
-        <Text className="text-base text-zinc-100">{exercise.name}</Text>
+        <Text className="text-base font-medium text-zinc-100">
+          {exercise.name}
+        </Text>
         {exercise.isCustom && (
-          <Text className="text-xs uppercase tracking-wide text-zinc-500">
+          <Text className="text-[10px] font-bold uppercase tracking-[0.12em] text-zinc-500">
             custom
           </Text>
         )}

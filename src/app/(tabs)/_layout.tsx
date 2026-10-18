@@ -11,7 +11,7 @@ export default function TabsLayout() {
         headerTitleStyle: { fontWeight: "600" },
         headerShadowVisible: false,
         tabBarStyle: { backgroundColor: BG, borderTopColor: "#27272a" },
-        tabBarActiveTintColor: "#fafafa",
+        tabBarActiveTintColor: "#a3e635",
         tabBarInactiveTintColor: "#71717a",
       }}
     >

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { router } from "expo-router";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { Button, Input, Muted, Title } from "@/components/ui";
+import { Button, Input, Label, Muted } from "@/components/ui";
 import { useAppStore } from "@/store";
 import { MUSCLE_GROUPS } from "@/types";
 import type { MuscleGroup } from "@/types";
@@ -15,9 +15,9 @@ export default function NewExerciseScreen() {
 
   return (
     <View className="flex-1 bg-zinc-950">
-      <ScrollView contentContainerClassName="gap-4 p-4">
+      <ScrollView contentContainerClassName="gap-5 p-4">
         <View>
-          <Title>Name</Title>
+          <Label>Name</Label>
           <Input
             className="mt-2"
             value={name}
@@ -28,7 +28,7 @@ export default function NewExerciseScreen() {
         </View>
 
         <View>
-          <Title>Muscle group</Title>
+          <Label>Muscle group</Label>
           <View className="mt-2 flex-row flex-wrap gap-2">
             {MUSCLE_GROUPS.map((group) => {
               const selected = group === muscleGroup;
@@ -36,14 +36,14 @@ export default function NewExerciseScreen() {
                 <Pressable
                   key={group}
                   onPress={() => setMuscleGroup(group)}
-                  className={`rounded-xl px-4 py-2.5 ${
+                  className={`rounded-lg px-4 py-2.5 active:bg-zinc-800 ${
                     selected
-                      ? "bg-zinc-50 active:bg-zinc-300"
-                      : "border border-zinc-700 bg-zinc-900 active:bg-zinc-800"
+                      ? "bg-accent"
+                      : "border border-zinc-800 bg-zinc-950"
                   }`}
                 >
                   <Text
-                    className={`text-sm font-semibold capitalize ${
+                    className={`text-sm font-bold capitalize ${
                       selected ? "text-zinc-950" : "text-zinc-400"
                     }`}
                   >
@@ -57,6 +57,7 @@ export default function NewExerciseScreen() {
 
         <Button
           title="Save exercise"
+          className="w-full self-stretch"
           disabled={!valid}
           onPress={() => {
             if (!valid) return;

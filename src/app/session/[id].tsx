@@ -35,7 +35,7 @@ export default function SessionDetailScreen() {
           </Title>
           <Muted className="mt-1 tabular-nums">
             {session.exercises.length} exercises ·{" "}
-            {formatWeight(sessionVolume(session), unit)} volume
+            {formatWeight(sessionVolume(session, unit), unit)} volume
           </Muted>
         </Card>
 

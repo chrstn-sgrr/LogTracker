@@ -19,6 +19,7 @@ export interface Exercise {
 export interface SetEntry {
   id: string;
   weight: number;
+  unit: Unit;
   reps: number;
   done: boolean;
 }
@@ -34,6 +35,33 @@ export interface Session {
   startedAt: number;
   endedAt: number | null;
   exercises: SessionExercise[];
+}
+
+export interface Folder {
+  id: string;
+  name: string;
+  createdAt: number;
+}
+
+export interface TemplateSet {
+  id: string;
+  weight: number;
+  unit: Unit;
+  reps: number;
+}
+
+export interface TemplateExercise {
+  id: string;
+  exerciseId: string;
+  sets: TemplateSet[];
+}
+
+export interface TemplateWorkout {
+  id: string;
+  name: string;
+  folderId: string;
+  exercises: TemplateExercise[];
+  createdAt: number;
 }
 
 export const MUSCLE_GROUPS: MuscleGroup[] = [

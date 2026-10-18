@@ -5,7 +5,7 @@ import {
   lastPerformanceFor,
   sessionVolume,
 } from "./domain";
-import type { Session, SessionExercise } from "./types";
+import type { Session, SessionExercise, Unit } from "./types";
 
 function session(startedAt: number, entries: SessionExercise[]): Session {
   return { id: `s${startedAt}`, startedAt, endedAt: null, exercises: entries };
@@ -13,14 +13,15 @@ function session(startedAt: number, entries: SessionExercise[]): Session {
 
 function entry(
   exerciseId: string,
-  sets: [weight: number, reps: number, done: boolean][],
+  sets: [weight: number, reps: number, done: boolean, unit?: Unit][],
 ): SessionExercise {
   return {
     id: `e-${exerciseId}-${JSON.stringify(sets)}`,
     exerciseId,
-    sets: sets.map(([weight, reps, done], i) => ({
+    sets: sets.map(([weight, reps, done, unit], i) => ({
       id: `${i}`,
       weight,
+      unit: unit ?? "lb",
       reps,
       done,
     })),
@@ -61,7 +62,15 @@ describe("lastPerformanceFor", () => {
 describe("sessionVolume", () => {
   it("sums only completed sets", () => {
     const s = session(1, [entry("x", [[100, 5, true], [50, 10, false], [80, 3, true]])]);
-    expect(sessionVolume(s)).toBe(100 * 5 + 80 * 3);
+    expect(sessionVolume(s, "lb")).toBe(100 * 5 + 80 * 3);
+  });
+
+  it("converts sets entered in another unit", () => {
+    const s = session(1, [entry("x", [[100, 5, true, "kg"]])]);
+    expect(sessionVolume(s, "lb")).toBeCloseTo(
+      convertWeight(100, "kg", "lb") * 5,
+      6,
+    );
   });
 });
 

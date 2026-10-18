@@ -1,6 +1,7 @@
+import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { Card, Muted } from "@/components/ui";
+import { Card, Label, Muted } from "@/components/ui";
 import { formatDateTime, formatWeight, sessionVolume } from "@/domain";
 import { useAppStore } from "@/store";
 
@@ -11,25 +12,33 @@ export default function HistoryScreen() {
 
   return (
     <View className="flex-1 bg-zinc-950">
-      <ScrollView contentContainerClassName="gap-3 p-4">
+      <ScrollView contentContainerClassName="p-4">
         {completed.length === 0 && (
           <Card>
-            <Muted>No completed sessions yet.</Muted>
+            <Label>History</Label>
+            <Muted className="mt-1">No completed sessions yet.</Muted>
           </Card>
         )}
-        {completed.map((session) => (
+        {completed.map((session, i) => (
           <Pressable
             key={session.id}
             onPress={() => router.push(`/session/${session.id}`)}
-            className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4 active:bg-zinc-800"
+            className={`mx-1 rounded-lg px-2 active:bg-zinc-900 ${
+              i > 0 ? "border-t border-zinc-800" : ""
+            }`}
           >
-            <Text className="text-base font-semibold text-zinc-50">
-              {formatDateTime(session.endedAt ?? session.startedAt)}
-            </Text>
-            <Muted className="mt-1 tabular-nums">
-              {session.exercises.length} exercises ·{" "}
-              {formatWeight(sessionVolume(session), unit)} volume
-            </Muted>
+            <View className="flex-row items-center justify-between py-4">
+              <View className="flex-1">
+                <Text className="text-base font-bold text-zinc-50">
+                  {formatDateTime(session.endedAt ?? session.startedAt)}
+                </Text>
+                <Muted className="mt-0.5 tabular-nums">
+                  {session.exercises.length} exercises ·{" "}
+                  {formatWeight(sessionVolume(session, unit), unit)}
+                </Muted>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color="#3f3f46" />
+            </View>
           </Pressable>
         ))}
       </ScrollView>

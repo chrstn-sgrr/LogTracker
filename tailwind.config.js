@@ -3,7 +3,11 @@ module.exports = {
   content: ["./src/**/*.{ts,tsx}"],
   presets: [require("nativewind/preset")],
   theme: {
-    extend: {},
+    extend: {
+      colors: {
+        accent: "#a3e635",
+      },
+    },
   },
   plugins: [],
 };

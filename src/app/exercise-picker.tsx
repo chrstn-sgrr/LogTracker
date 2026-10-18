@@ -1,13 +1,17 @@
 import { useMemo, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
-import { FlatList, Pressable, Text, TextInput, View } from "react-native";
-import { Muted } from "@/components/ui";
+import { FlatList, Pressable, Text, View } from "react-native";
+import { Input, Muted } from "@/components/ui";
 import { useAppStore } from "@/store";
 
 export default function ExercisePickerScreen() {
-  const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
+  const { sessionId, templateId } = useLocalSearchParams<{
+    sessionId?: string;
+    templateId?: string;
+  }>();
   const exercises = useAppStore((s) => s.exercises);
   const addExerciseToSession = useAppStore((s) => s.addExerciseToSession);
+  const addExerciseToTemplate = useAppStore((s) => s.addExerciseToTemplate);
   const [search, setSearch] = useState("");
 
   const query = search.trim().toLowerCase();
@@ -24,12 +28,10 @@ export default function ExercisePickerScreen() {
   return (
     <View className="flex-1 bg-zinc-950">
       <View className="px-4 pb-2 pt-3">
-        <TextInput
-          className="rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2.5 text-base text-zinc-50"
+        <Input
           value={search}
           onChangeText={setSearch}
           placeholder="Search exercises"
-          placeholderTextColor="#71717a"
           autoCapitalize="none"
         />
       </View>
@@ -43,13 +45,19 @@ export default function ExercisePickerScreen() {
         renderItem={({ item }) => (
           <Pressable
             onPress={() => {
-              addExerciseToSession(sessionId, item.id);
+              if (templateId) {
+                addExerciseToTemplate(templateId, item.id);
+              } else if (sessionId) {
+                addExerciseToSession(sessionId, item.id);
+              }
               router.back();
             }}
-            className="flex-row items-center justify-between bg-zinc-950 px-1 py-3 active:opacity-60"
+            className="flex-row items-center justify-between bg-zinc-950 px-1 py-4 active:opacity-60"
           >
-            <Text className="text-base text-zinc-100">{item.name}</Text>
-            <Text className="text-xs uppercase tracking-wide text-zinc-500">
+            <Text className="text-base font-medium text-zinc-100">
+              {item.name}
+            </Text>
+            <Text className="text-[10px] font-bold uppercase tracking-[0.12em] text-zinc-600">
               {item.muscleGroup}
             </Text>
           </Pressable>
