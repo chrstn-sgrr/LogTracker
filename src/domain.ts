@@ -1,21 +1,33 @@
 import type { Session, SessionExercise, Unit } from "./types";
 
+/** Brands compare case-insensitively, ignoring extra whitespace. */
+export function normalizeBrand(brand?: string): string {
+  return (brand ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+}
+
 /**
  * Sessions are expected newest-first in the store.
  * Returns the most recent session exercise (with at least one set)
- * for `exerciseId`, optionally ignoring sessions started at or after
- * `beforeStartedAt` (used to exclude the session currently being logged).
+ * for `exerciseId` and `machineBrand`, optionally ignoring sessions
+ * started at or after `beforeStartedAt` (used to exclude the session
+ * currently being logged). Different brands progress separately;
+ * brandless only matches brandless.
  */
 export function lastPerformanceFor(
   exerciseId: string,
   sessions: Session[],
   beforeStartedAt?: number,
+  machineBrand?: string,
 ): SessionExercise | null {
+  const wanted = normalizeBrand(machineBrand);
   for (const session of sessions) {
     if (beforeStartedAt !== undefined && session.startedAt >= beforeStartedAt) {
       continue;
     }
-    const entry = session.exercises.find((e) => e.exerciseId === exerciseId);
+    const entry = session.exercises.find(
+      (e) =>
+        e.exerciseId === exerciseId && normalizeBrand(e.machineBrand) === wanted,
+    );
     if (entry && entry.sets.length > 0) {
       return entry;
     }

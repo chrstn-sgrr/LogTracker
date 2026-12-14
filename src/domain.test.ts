@@ -3,6 +3,7 @@ import {
   convertWeight,
   formatWeight,
   lastPerformanceFor,
+  normalizeBrand,
   sessionVolume,
 } from "./domain";
 import type { Session, SessionExercise, Unit } from "./types";
@@ -14,10 +15,12 @@ function session(startedAt: number, entries: SessionExercise[]): Session {
 function entry(
   exerciseId: string,
   sets: [weight: number, reps: number, done: boolean, unit?: Unit][],
+  machineBrand?: string,
 ): SessionExercise {
   return {
-    id: `e-${exerciseId}-${JSON.stringify(sets)}`,
+    id: `e-${exerciseId}-${JSON.stringify(sets)}-${machineBrand ?? ""}`,
     exerciseId,
+    machineBrand,
     sets: sets.map(([weight, reps, done, unit], i) => ({
       id: `${i}`,
       weight,
@@ -51,11 +54,36 @@ describe("lastPerformanceFor", () => {
     expect(lastPerformanceFor("nope", sessions)).toBeNull();
   });
 
+  it("separates progression by machine brand", () => {
+    const branded = [
+      session(300, [entry("pec", [[100, 8, true]], "Life Fitness")]),
+      session(200, [entry("pec", [[80, 10, true]], "Hammer Strength")]),
+      session(100, [entry("pec", [[60, 12, true]])]),
+    ];
+    expect(
+      lastPerformanceFor("pec", branded, undefined, "hammer strength")?.sets[0],
+    ).toMatchObject({ weight: 80 });
+    expect(
+      lastPerformanceFor("pec", branded, undefined, "  LIFE   FITNESS ")?.sets[0],
+    ).toMatchObject({ weight: 100 });
+    expect(lastPerformanceFor("pec", branded)?.sets[0]).toMatchObject({
+      weight: 60,
+    });
+  });
+
   it("skips entries with zero sets", () => {
     const withEmpty = [session(400, [entry("bench", [])]), ...sessions];
     expect(lastPerformanceFor("bench", withEmpty, 300)?.sets[0]).toMatchObject({
       weight: 95,
     });
+  });
+});
+
+describe("normalizeBrand", () => {
+  it("trims, collapses whitespace, and lowercases", () => {
+    expect(normalizeBrand("  Life   Fitness ")).toBe("life fitness");
+    expect(normalizeBrand(undefined)).toBe("");
+    expect(normalizeBrand("")).toBe("");
   });
 });
 

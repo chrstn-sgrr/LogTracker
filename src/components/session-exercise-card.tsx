@@ -13,7 +13,13 @@ import type { Exercise, SessionExercise, SetEntry, Unit } from "@/types";
 import { formatWeight } from "@/domain";
 import { IconButton, Label, Muted, Segmented, Title } from "@/components/ui";
 
-const REPS_OPTIONS = Array.from({ length: 30 }, (_, i) => i + 1);
+export interface ExerciseMetaPatch {
+  machineBrand?: string;
+  notes?: string;
+  targetRepMin?: number;
+  targetRepMax?: number;
+}
+
 const UNITS: readonly Unit[] = ["lb", "kg"];
 
 function weightOptions(unit: Unit): number[] {
@@ -154,33 +160,6 @@ function WeightSheet({
   );
 }
 
-function RepsSheet({
-  value,
-  onSelect,
-  onClose,
-}: {
-  value: number;
-  onSelect: (reps: number) => void;
-  onClose: () => void;
-}) {
-  return (
-    <Sheet title="Reps" onClose={onClose}>
-      <ScrollView className="mt-3 max-h-72">
-        <View className="gap-1">
-          {REPS_OPTIONS.map((reps) => (
-            <OptionRow
-              key={reps}
-              label={String(reps)}
-              selected={reps === value}
-              onPress={() => onSelect(reps)}
-            />
-          ))}
-        </View>
-      </ScrollView>
-    </Sheet>
-  );
-}
-
 function PickerField({
   placeholder,
   value,
@@ -214,6 +193,7 @@ function SetRow({
   index,
   editable,
   hideDone = false,
+  prevSet = null,
   onChange,
   onRemove,
 }: {
@@ -221,12 +201,15 @@ function SetRow({
   index: number;
   editable: boolean;
   hideDone?: boolean;
+  prevSet?: SetEntry | null;
   onChange?: (
     patch: Partial<Pick<SetEntry, "weight" | "unit" | "reps" | "done">>,
   ) => void;
   onRemove?: () => void;
 }) {
-  const [picker, setPicker] = useState<"weight" | "reps" | null>(null);
+  // Template editor reuses this card with hideDone: weight only, no reps picker.
+  const isTemplate = hideDone;
+  const [picker, setPicker] = useState<"weight" | null>(null);
 
   const rowBorder = index > 0 ? "border-t border-zinc-800/60" : "";
 
@@ -262,17 +245,36 @@ function SetRow({
         <Text className="w-7 text-center text-sm font-bold tabular-nums text-zinc-600">
           {index + 1}
         </Text>
+        {!isTemplate && (
+          <Pressable
+            onPress={() =>
+              prevSet && onChange?.({ weight: prevSet.weight, unit: prevSet.unit })
+            }
+            className="w-16 items-center active:opacity-60"
+          >
+            <Text className="text-sm text-zinc-500 tabular-nums" numberOfLines={1}>
+              {prevSet ? formatWeight(prevSet.weight, prevSet.unit) : "-"}
+            </Text>
+          </Pressable>
+        )}
         <PickerField
           placeholder="weight"
           value={set.weight > 0 ? formatWeight(set.weight, set.unit) : ""}
           onPress={() => setPicker("weight")}
         />
-        <PickerField
-          placeholder="reps"
-          value={set.reps > 0 ? String(set.reps) : ""}
-          onPress={() => setPicker("reps")}
-        />
-        {!hideDone && (
+        {!isTemplate && (
+          <TextInput
+            className="h-11 flex-1 rounded-lg border border-zinc-800 bg-zinc-950 px-3 text-base text-zinc-50 tabular-nums"
+            value={set.reps > 0 ? String(set.reps) : ""}
+            onChangeText={(text) => onChange?.({ reps: parseRepInput(text) })}
+            placeholder="reps"
+            placeholderTextColor="#52525b"
+            keyboardType="number-pad"
+            inputMode="numeric"
+            returnKeyType="done"
+          />
+        )}
+        {!isTemplate && (
           <IconButton
             icon="checkmark"
             size="md"
@@ -299,18 +301,13 @@ function SetRow({
           onClose={() => setPicker(null)}
         />
       )}
-      {picker === "reps" && (
-        <RepsSheet
-          value={set.reps}
-          onSelect={(reps) => {
-            onChange?.({ reps });
-            setPicker(null);
-          }}
-          onClose={() => setPicker(null)}
-        />
-      )}
     </>
   );
+}
+
+function parseRepInput(text: string): number {
+  const n = parseInt(text.replace(/\D/g, ""), 10);
+  return Number.isFinite(n) ? n : 0;
 }
 
 export function SessionExerciseCard({
@@ -320,6 +317,7 @@ export function SessionExerciseCard({
   editable = false,
   hideDone = false,
   onChangeSet,
+  onChangeMeta,
   onRemoveSet,
   onAddSet,
   onRemoveExercise,
@@ -333,10 +331,19 @@ export function SessionExerciseCard({
     setId: string,
     patch: Partial<Pick<SetEntry, "weight" | "unit" | "reps" | "done">>,
   ) => void;
+  onChangeMeta?: (patch: ExerciseMetaPatch) => void;
   onRemoveSet?: (setId: string) => void;
   onAddSet?: () => void;
   onRemoveExercise?: () => void;
 }) {
+  const isTemplate = hideDone;
+  const brand = entry.machineBrand ?? "";
+  const showBrand = Boolean(exercise?.isMachine) || brand.trim() !== "";
+  const repMin = entry.targetRepMin ?? 0;
+  const repMax = entry.targetRepMax ?? 0;
+  const hasRange = repMin > 0 || repMax > 0;
+  const rangeLabel =
+    repMin > 0 && repMax > 0 ? `${repMin}-${repMax}` : repMin > 0 ? `${repMin}+` : `up to ${repMax}`;
   return (
     <View className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
       <View className="flex-row items-start justify-between">
@@ -356,7 +363,56 @@ export function SessionExerciseCard({
         )}
       </View>
 
-      {prevPerformance && (
+      {editable && showBrand && onChangeMeta && (
+        <View className="mt-3">
+          <Label>Machine brand (optional)</Label>
+          <TextInput
+            className="mt-1.5 h-11 rounded-lg border border-zinc-800 bg-zinc-950 px-3 text-base text-zinc-50"
+            value={brand}
+            onChangeText={(text) => onChangeMeta({ machineBrand: text })}
+            placeholder="e.g. Life Fitness"
+            placeholderTextColor="#52525b"
+            autoCapitalize="words"
+          />
+        </View>
+      )}
+      {!editable && brand.trim() !== "" && (
+        <Muted className="mt-1">Brand: {brand.trim()}</Muted>
+      )}
+
+      {editable && isTemplate && onChangeMeta && (
+        <View className="mt-3 flex-row items-center gap-2">
+          <Label>Rep range</Label>
+          <TextInput
+            className="h-10 w-16 rounded-lg border border-zinc-800 bg-zinc-950 px-2 text-center text-base text-zinc-50 tabular-nums"
+            value={repMin > 0 ? String(repMin) : ""}
+            onChangeText={(text) =>
+              onChangeMeta({ targetRepMin: parseRepInput(text) })
+            }
+            placeholder="Min"
+            placeholderTextColor="#52525b"
+            keyboardType="number-pad"
+            inputMode="numeric"
+          />
+          <Text className="text-zinc-500">-</Text>
+          <TextInput
+            className="h-10 w-16 rounded-lg border border-zinc-800 bg-zinc-950 px-2 text-center text-base text-zinc-50 tabular-nums"
+            value={repMax > 0 ? String(repMax) : ""}
+            onChangeText={(text) =>
+              onChangeMeta({ targetRepMax: parseRepInput(text) })
+            }
+            placeholder="Max"
+            placeholderTextColor="#52525b"
+            keyboardType="number-pad"
+            inputMode="numeric"
+          />
+        </View>
+      )}
+      {hasRange && (!editable || !isTemplate) && (
+        <Muted className="mt-2">Target: {rangeLabel} reps</Muted>
+      )}
+
+      {!editable && prevPerformance && (
         <View className="mt-3 rounded-lg bg-zinc-950 p-3">
           <Label>Last time</Label>
           <Text className="mt-1.5 text-sm font-semibold text-zinc-400 tabular-nums">
@@ -368,6 +424,16 @@ export function SessionExerciseCard({
       )}
 
       <View className="mt-3">
+        {editable && (
+          <View className="flex-row items-center gap-2 pb-1">
+            <Label className="w-7 text-center">Set</Label>
+            {!isTemplate && <Label className="w-16 text-center">Prev</Label>}
+            <Label className="flex-1">Weight</Label>
+            {!isTemplate && <Label className="flex-1">Reps</Label>}
+            {!isTemplate && <View className="w-11" />}
+            <View className="w-9" />
+          </View>
+        )}
         {entry.sets.map((set, i) => (
           <SetRow
             key={set.id}
@@ -375,6 +441,7 @@ export function SessionExerciseCard({
             index={i}
             editable={editable}
             hideDone={hideDone}
+            prevSet={!isTemplate ? (prevPerformance?.sets[i] ?? null) : null}
             onChange={editable ? (patch) => onChangeSet?.(set.id, patch) : undefined}
             onRemove={
               editable && onRemoveSet ? () => onRemoveSet(set.id) : undefined
@@ -385,6 +452,27 @@ export function SessionExerciseCard({
           <Muted>{editable ? "No sets yet — add your first." : "No sets logged."}</Muted>
         )}
       </View>
+
+      {editable && onChangeMeta && (
+        <View className="mt-3">
+          <Label>Notes</Label>
+          <TextInput
+            className="mt-1.5 min-h-16 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-base text-zinc-50"
+            value={entry.notes ?? ""}
+            onChangeText={(text) => onChangeMeta({ notes: text })}
+            placeholder="Notes for this exercise"
+            placeholderTextColor="#52525b"
+            multiline
+            textAlignVertical="top"
+          />
+        </View>
+      )}
+      {!editable && (entry.notes ?? "").trim() !== "" && (
+        <View className="mt-3">
+          <Label>Notes</Label>
+          <Text className="mt-1 text-sm text-zinc-300">{entry.notes}</Text>
+        </View>
+      )}
 
       {editable && onAddSet && (
         <Pressable

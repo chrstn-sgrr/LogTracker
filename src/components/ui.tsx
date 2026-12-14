@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Modal, Pressable, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { TextInputProps } from "react-native";
 
@@ -55,6 +55,53 @@ export function Button({
         {title}
       </Text>
     </Pressable>
+  );
+}
+
+/**
+ * In-app confirmation dialog. RN's Alert.alert is a no-op on web
+ * (react-native-web ships an empty implementation), so deletes
+ * must not rely on it if they need to work in the browser.
+ */
+export function ConfirmDialog({
+  visible,
+  title,
+  message,
+  confirmLabel = "Delete",
+  onCancel,
+  onConfirm,
+}: {
+  visible: boolean;
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
+      <View className="flex-1 items-center justify-center p-4">
+        <Pressable className="absolute inset-0 bg-black/70" onPress={onCancel} />
+        <View className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
+          <Title>{title}</Title>
+          <Muted className="mt-2">{message}</Muted>
+          <View className="mt-4 flex-row gap-2">
+            <Button
+              title="Cancel"
+              variant="secondary"
+              className="flex-1 self-stretch"
+              onPress={onCancel}
+            />
+            <Pressable
+              onPress={onConfirm}
+              className="flex-1 flex-row items-center justify-center rounded-lg bg-red-600 px-5 py-3 active:bg-red-500"
+            >
+              <Text className="text-base font-bold text-white">{confirmLabel}</Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
   );
 }
 

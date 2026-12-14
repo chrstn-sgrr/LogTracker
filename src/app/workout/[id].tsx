@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SessionExerciseCard } from "@/components/session-exercise-card";
-import { Button, Card, Label, Muted, Title } from "@/components/ui";
+import { Button, Card, ConfirmDialog, Label, Muted, Title } from "@/components/ui";
 import {
   formatDateTime,
   formatWeight,
@@ -23,11 +23,14 @@ export default function WorkoutScreen() {
   );
   const addSet = useAppStore((s) => s.addSet);
   const updateSet = useAppStore((s) => s.updateSet);
+  const updateSessionExercise = useAppStore((s) => s.updateSessionExercise);
   const removeSet = useAppStore((s) => s.removeSet);
   const finishSession = useAppStore((s) => s.finishSession);
   const discardSession = useAppStore((s) => s.discardSession);
   const restDurationSeconds = useAppStore((s) => s.restDurationSeconds);
 
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
+  const [confirmFinishOpen, setConfirmFinishOpen] = useState(false);
   const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
   const [restRemaining, setRestRemaining] = useState(0);
 
@@ -117,6 +120,7 @@ export default function WorkoutScreen() {
               entry.exerciseId,
               sessions,
               session.startedAt,
+              entry.machineBrand,
             )}
             editable
             onChangeSet={(setId, patch) => {
@@ -127,6 +131,9 @@ export default function WorkoutScreen() {
               }
               markDone(session.id, entry.id, setId, patch);
             }}
+            onChangeMeta={(patch) =>
+              updateSessionExercise(session.id, entry.id, patch)
+            }
             onRemoveSet={(setId) => removeSet(session.id, entry.id, setId)}
             onAddSet={() => addSet(session.id, entry.id)}
             onRemoveExercise={() =>
@@ -145,19 +152,50 @@ export default function WorkoutScreen() {
 
         <View className="mt-2 gap-2">
           <Button title="Finish workout" onPress={() => {
+            const completedSets = session.exercises.reduce(
+              (count, entry) => count + entry.sets.filter((s) => s.done).length,
+              0,
+            );
+            if (completedSets === 0) {
+              setConfirmFinishOpen(true);
+              return;
+            }
             finishSession(session.id);
             router.replace("/(tabs)");
           }} />
           <Button
             title="Discard workout"
             variant="secondary"
-            onPress={() => {
-              discardSession(session.id);
-              router.replace("/(tabs)");
-            }}
+            onPress={() => setConfirmDiscardOpen(true)}
           />
         </View>
       </ScrollView>
+
+      <ConfirmDialog
+        visible={confirmFinishOpen}
+        title="Finish workout"
+        message="No completed sets yet. Finish anyway?"
+        confirmLabel="Finish"
+        onCancel={() => setConfirmFinishOpen(false)}
+        onConfirm={() => {
+          setConfirmFinishOpen(false);
+          finishSession(session.id);
+          router.replace("/(tabs)");
+        }}
+      />
+
+      <ConfirmDialog
+        visible={confirmDiscardOpen}
+        title="Discard workout"
+        message="Discard this workout? All logged sets will be lost."
+        confirmLabel="Discard"
+        onCancel={() => setConfirmDiscardOpen(false)}
+        onConfirm={() => {
+          setConfirmDiscardOpen(false);
+          discardSession(session.id);
+          router.replace("/(tabs)");
+        }}
+      />
     </View>
   );
 }

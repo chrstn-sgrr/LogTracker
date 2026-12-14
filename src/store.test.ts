@@ -33,7 +33,6 @@ describe("preset workouts", () => {
     store.updateTemplateSet(workoutId, templateExerciseId, setId, {
       weight: 100,
       unit: "lb",
-      reps: 5,
     });
 
     const sessionId = store.startSessionFromTemplate(workoutId);
@@ -46,8 +45,55 @@ describe("preset workouts", () => {
     expect(session.exercises[0].sets[0]).toMatchObject({
       weight: 100,
       unit: "lb",
-      reps: 5,
+      reps: 0,
       done: false,
+    });
+  });
+
+  it("snapshots brand, notes, and rep range from template into the session", () => {
+    const store = useAppStore.getState();
+    store.addCustomExercise("Pec Deck Machine", "chest", true);
+    const exerciseId = useAppStore.getState().exercises[0].id;
+    expect(useAppStore.getState().exercises[0].isMachine).toBe(true);
+
+    const folderId = store.addFolder("Push");
+    const workoutId = store.addTemplateWorkout(folderId, "Push");
+    store.addExerciseToTemplate(workoutId, exerciseId);
+    const templateExerciseId = useAppStore
+      .getState()
+      .templateWorkouts.find((w) => w.id === workoutId)!.exercises[0].id;
+    store.addSetToTemplate(workoutId, templateExerciseId);
+    store.updateTemplateExercise(workoutId, templateExerciseId, {
+      machineBrand: "Life Fitness",
+      notes: "Seat low",
+      repMin: 8,
+      repMax: 12,
+    });
+
+    const sessionId = store.startSessionFromTemplate(workoutId);
+    const session = useAppStore
+      .getState()
+      .sessions.find((s) => s.id === sessionId)!;
+    const sessionExercise = session.exercises[0];
+
+    expect(sessionExercise).toMatchObject({
+      machineBrand: "Life Fitness",
+      notes: "Seat low",
+      targetRepMin: 8,
+      targetRepMax: 12,
+    });
+    expect(sessionExercise.sets[0]).toMatchObject({ reps: 0, done: false });
+
+    store.updateSessionExercise(sessionId, sessionExercise.id, {
+      machineBrand: "Hammer Strength",
+      notes: "Different gym today",
+    });
+    expect(
+      useAppStore.getState().sessions.find((s) => s.id === sessionId)!
+        .exercises[0],
+    ).toMatchObject({
+      machineBrand: "Hammer Strength",
+      notes: "Different gym today",
     });
   });
 });

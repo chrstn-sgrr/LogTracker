@@ -10,6 +10,7 @@ export default function NewExerciseScreen() {
   const addCustomExercise = useAppStore((s) => s.addCustomExercise);
   const [name, setName] = useState("");
   const [muscleGroup, setMuscleGroup] = useState<MuscleGroup | null>(null);
+  const [isMachine, setIsMachine] = useState(false);
 
   const valid = name.trim().length > 0 && muscleGroup !== null;
 
@@ -55,13 +56,49 @@ export default function NewExerciseScreen() {
           </View>
         </View>
 
+        <View>
+          <Label>Equipment</Label>
+          <View className="mt-2 flex-row gap-2">
+            {(
+              [
+                { label: "Free weight", value: false },
+                { label: "Machine", value: true },
+              ] as const
+            ).map((option) => {
+              const selected = isMachine === option.value;
+              return (
+                <Pressable
+                  key={option.label}
+                  onPress={() => setIsMachine(option.value)}
+                  className={`rounded-lg px-4 py-2.5 active:bg-zinc-800 ${
+                    selected
+                      ? "bg-accent"
+                      : "border border-zinc-800 bg-zinc-950"
+                  }`}
+                >
+                  <Text
+                    className={`text-sm font-bold ${
+                      selected ? "text-zinc-950" : "text-zinc-400"
+                    }`}
+                  >
+                    {option.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Muted className="mt-2">
+            Machine exercises get an optional brand field in workouts.
+          </Muted>
+        </View>
+
         <Button
           title="Save exercise"
           className="w-full self-stretch"
           disabled={!valid}
           onPress={() => {
             if (!valid) return;
-            addCustomExercise(name.trim(), muscleGroup as MuscleGroup);
+            addCustomExercise(name.trim(), muscleGroup as MuscleGroup, isMachine);
             router.back();
           }}
         />

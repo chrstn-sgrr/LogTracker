@@ -48,6 +48,7 @@ export default function SessionDetailScreen() {
               entry.exerciseId,
               sessions,
               session.startedAt,
+              entry.machineBrand,
             )}
           />
         ))}

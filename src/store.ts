@@ -5,7 +5,9 @@ import type {
   Folder,
   MuscleGroup,
   Session,
+  SessionExercise,
   SetEntry,
+  TemplateExercise,
   TemplateSet,
   TemplateWorkout,
   Unit,
@@ -21,7 +23,11 @@ interface AppState {
   folders: Folder[];
   templateWorkouts: TemplateWorkout[];
 
-  addCustomExercise: (name: string, muscleGroup: MuscleGroup) => void;
+  addCustomExercise: (
+    name: string,
+    muscleGroup: MuscleGroup,
+    isMachine?: boolean,
+  ) => void;
   startSession: (startedAt?: number) => string;
   addExerciseToSession: (sessionId: string, exerciseId: string) => void;
   removeExerciseFromSession: (sessionId: string, sessionExerciseId: string) => void;
@@ -33,6 +39,13 @@ interface AppState {
     patch: Partial<Pick<SetEntry, "weight" | "unit" | "reps" | "done">>,
   ) => void;
   removeSet: (sessionId: string, sessionExerciseId: string, setId: string) => void;
+  updateSessionExercise: (
+    sessionId: string,
+    sessionExerciseId: string,
+    patch: Partial<
+      Pick<SessionExercise, "machineBrand" | "notes" | "targetRepMin" | "targetRepMax">
+    >,
+  ) => void;
   finishSession: (sessionId: string) => void;
   discardSession: (sessionId: string) => void;
   setUnit: (unit: Unit) => void;
@@ -51,7 +64,14 @@ interface AppState {
     templateId: string,
     templateExerciseId: string,
     setId: string,
-    patch: Partial<Pick<TemplateSet, "weight" | "unit" | "reps">>,
+    patch: Partial<Pick<TemplateSet, "weight" | "unit">>,
+  ) => void;
+  updateTemplateExercise: (
+    templateId: string,
+    templateExerciseId: string,
+    patch: Partial<
+      Pick<TemplateExercise, "machineBrand" | "notes" | "repMin" | "repMax">
+    >,
   ) => void;
   removeSetFromTemplate: (
     templateId: string,
@@ -70,7 +90,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   folders: [],
   templateWorkouts: [],
 
-  addCustomExercise: (name, muscleGroup) =>
+  addCustomExercise: (name, muscleGroup, isMachine) =>
     set((state) => ({
       exercises: [
         ...state.exercises,
@@ -79,6 +99,7 @@ export const useAppStore = create<AppState>((set, get) => ({
           name,
           muscleGroup,
           isCustom: true,
+          isMachine: isMachine ?? false,
           createdAt: Date.now(),
         },
       ],
@@ -190,6 +211,20 @@ export const useAppStore = create<AppState>((set, get) => ({
                       sets: entry.sets.filter((s) => s.id !== setId),
                     }
                   : entry,
+              ),
+            }
+          : session,
+      ),
+    })),
+
+  updateSessionExercise: (sessionId, sessionExerciseId, patch) =>
+    set((state) => ({
+      sessions: state.sessions.map((session) =>
+        session.id === sessionId
+          ? {
+              ...session,
+              exercises: session.exercises.map((entry) =>
+                entry.id === sessionExerciseId ? { ...entry, ...patch } : entry,
               ),
             }
           : session,
@@ -312,7 +347,6 @@ export const useAppStore = create<AppState>((set, get) => ({
                           id: uid(),
                           weight: 0,
                           unit: state.unit,
-                          reps: 0,
                         },
                       ],
                     }
@@ -338,6 +372,20 @@ export const useAppStore = create<AppState>((set, get) => ({
                       ),
                     }
                   : entry,
+              ),
+            }
+          : w,
+      ),
+    })),
+
+  updateTemplateExercise: (templateId, templateExerciseId, patch) =>
+    set((state) => ({
+      templateWorkouts: state.templateWorkouts.map((w) =>
+        w.id === templateId
+          ? {
+              ...w,
+              exercises: w.exercises.map((entry) =>
+                entry.id === templateExerciseId ? { ...entry, ...patch } : entry,
               ),
             }
           : w,
@@ -374,11 +422,15 @@ export const useAppStore = create<AppState>((set, get) => ({
         template?.exercises.map((entry) => ({
           id: uid(),
           exerciseId: entry.exerciseId,
+          machineBrand: entry.machineBrand ?? "",
+          notes: entry.notes ?? "",
+          targetRepMin: entry.repMin && entry.repMin > 0 ? entry.repMin : undefined,
+          targetRepMax: entry.repMax && entry.repMax > 0 ? entry.repMax : undefined,
           sets: entry.sets.map((s) => ({
             id: uid(),
             weight: s.weight,
             unit: s.unit,
-            reps: s.reps,
+            reps: 0,
             done: false,
           })),
         })) ?? [],

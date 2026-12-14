@@ -1,7 +1,7 @@
-import { Alert, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Button, Card, Input, Label, Muted } from "@/components/ui";
+import { Button, Card, ConfirmDialog, Input, Label, Muted } from "@/components/ui";
 import { SessionExerciseCard } from "@/components/session-exercise-card";
 import type { SessionExercise } from "@/types";
 import { useAppStore } from "@/store";
@@ -19,10 +19,11 @@ export default function TemplateScreen() {
   );
   const addSetToTemplate = useAppStore((s) => s.addSetToTemplate);
   const updateTemplateSet = useAppStore((s) => s.updateTemplateSet);
+  const updateTemplateExercise = useAppStore((s) => s.updateTemplateExercise);
   const removeSetFromTemplate = useAppStore((s) => s.removeSetFromTemplate);
-  const startSessionFromTemplate = useAppStore((s) => s.startSessionFromTemplate);
 
   const [name, setName] = useState(template?.name ?? "");
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   if (!template) {
     return (
@@ -32,24 +33,13 @@ export default function TemplateScreen() {
     );
   }
 
-  const handleStart = () => {
-    const sessionId = startSessionFromTemplate(template.id);
-    router.replace(`/workout/${sessionId}`);
+  // Day is saved live in the store and linked to its routine on creation;
+  // this just returns there so building a multi-day split never starts a session.
+  const handleAddToRoutine = () => {
+    router.back();
   };
 
-  const handleDelete = () => {
-    Alert.alert("Delete workout", `Delete “${template.name}”?`, [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete",
-        style: "destructive",
-        onPress: () => {
-          deleteTemplateWorkout(template.id);
-          router.back();
-        },
-      },
-    ]);
-  };
+  const handleDelete = () => setConfirmDeleteOpen(true);
 
   const exerciseById = (exerciseId: string) =>
     exercises.find((e) => e.id === exerciseId);
@@ -58,7 +48,7 @@ export default function TemplateScreen() {
     <View className="flex-1 bg-zinc-950">
       <ScrollView contentContainerClassName="gap-4 p-4">
         <View>
-          <Label>Workout</Label>
+          <Label>Day</Label>
           <Input
             className="mt-2"
             value={name}
@@ -66,7 +56,7 @@ export default function TemplateScreen() {
               setName(text);
               renameTemplateWorkout(template.id, text);
             }}
-            placeholder="Workout name"
+            placeholder="Day name"
           />
         </View>
 
@@ -74,7 +64,7 @@ export default function TemplateScreen() {
           <Card>
             <Label>Empty</Label>
             <Muted className="mt-1">
-              Add exercises to build this workout.
+              Add exercises to build this day.
             </Muted>
           </Card>
         )}
@@ -83,11 +73,15 @@ export default function TemplateScreen() {
           const mappedEntry = {
             id: entry.id,
             exerciseId: entry.exerciseId,
+            machineBrand: entry.machineBrand ?? "",
+            notes: entry.notes ?? "",
+            targetRepMin: entry.repMin,
+            targetRepMax: entry.repMax,
             sets: entry.sets.map((s) => ({
               id: s.id,
               weight: s.weight,
               unit: s.unit,
-              reps: s.reps,
+              reps: 0,
               done: false,
             })),
           } as SessionExercise;
@@ -103,7 +97,20 @@ export default function TemplateScreen() {
                 updateTemplateSet(template.id, entry.id, setId, {
                   ...(patch.weight !== undefined ? { weight: patch.weight } : {}),
                   ...(patch.unit !== undefined ? { unit: patch.unit } : {}),
-                  ...(patch.reps !== undefined ? { reps: patch.reps } : {}),
+                })
+              }
+              onChangeMeta={(patch) =>
+                updateTemplateExercise(template.id, entry.id, {
+                  ...(patch.machineBrand !== undefined
+                    ? { machineBrand: patch.machineBrand }
+                    : {}),
+                  ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
+                  ...(patch.targetRepMin !== undefined
+                    ? { repMin: patch.targetRepMin }
+                    : {}),
+                  ...(patch.targetRepMax !== undefined
+                    ? { repMax: patch.targetRepMax }
+                    : {}),
                 })
               }
               onRemoveSet={(setId) =>
@@ -128,18 +135,30 @@ export default function TemplateScreen() {
 
         <View className="gap-2">
           <Button
-            title="Start workout"
+            title="Add to routine"
             className="w-full self-stretch"
-            onPress={handleStart}
+            onPress={handleAddToRoutine}
           />
           <Button
-            title="Delete workout"
+            title="Delete day"
             variant="secondary"
             className="w-full self-stretch"
             onPress={handleDelete}
           />
         </View>
       </ScrollView>
+
+      <ConfirmDialog
+        visible={confirmDeleteOpen}
+        title="Delete day"
+        message={`Delete “${template.name}”?`}
+        onCancel={() => setConfirmDeleteOpen(false)}
+        onConfirm={() => {
+          setConfirmDeleteOpen(false);
+          deleteTemplateWorkout(template.id);
+          router.back();
+        }}
+      />
     </View>
   );
 }

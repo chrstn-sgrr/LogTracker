@@ -13,6 +13,12 @@ export interface Exercise {
   name: string;
   muscleGroup: MuscleGroup;
   isCustom: boolean;
+  isMachine?: boolean;
+  /** Slug into @bryllim/workout-guide for CDN pose frames, if from the guide. */
+  guideSlug?: string;
+  equipment?: string;
+  primaryMuscle?: string;
+  secondaryMuscles?: string[];
   createdAt: number;
 }
 
@@ -27,6 +33,12 @@ export interface SetEntry {
 export interface SessionExercise {
   id: string;
   exerciseId: string;
+  /** e.g. "Life Fitness" - same exercise + brand progresses separately. */
+  machineBrand?: string;
+  notes?: string;
+  /** Rep-range target snapshotted from the template, read-only in a session. */
+  targetRepMin?: number;
+  targetRepMax?: number;
   sets: SetEntry[];
 }
 
@@ -47,12 +59,16 @@ export interface TemplateSet {
   id: string;
   weight: number;
   unit: Unit;
-  reps: number;
 }
 
 export interface TemplateExercise {
   id: string;
   exerciseId: string;
+  machineBrand?: string;
+  notes?: string;
+  /** Target rep range for the exercise (not per set); 0/undefined = unset. */
+  repMin?: number;
+  repMax?: number;
   sets: TemplateSet[];
 }
 

@@ -12,19 +12,17 @@ export default function LogScreen() {
   const startSession = useAppStore((s) => s.startSession);
   const folders = useAppStore((s) => s.folders);
   const templateWorkouts = useAppStore((s) => s.templateWorkouts);
-  const addFolder = useAppStore((s) => s.addFolder);
 
   const activeSession = sessions.find((s) => s.id === activeSessionId);
   const lastSession = sessions.find((s) => s.endedAt !== null);
 
-  const handleNewFolder = () => {
-    const newId = addFolder("New folder");
-    router.push(`/folder/${newId}`);
-  };
-
   return (
     <View className="flex-1 bg-zinc-950">
       <ScrollView contentContainerClassName="gap-4 p-4">
+        <View>
+          <Title>Welcome Back</Title>
+          <Muted className="mt-0.5">(user)</Muted>
+        </View>
         {activeSession ? (
           <Card>
             <Label>In progress</Label>
@@ -41,11 +39,19 @@ export default function LogScreen() {
             />
           </Card>
         ) : (
-          <Button
-            title="Start workout"
-            className="h-14 w-full self-stretch"
-            onPress={() => router.push(`/workout/${startSession()}`)}
-          />
+          <View className="gap-2">
+            <Button
+              title="Start Routine"
+              className="h-14 w-full self-stretch"
+              onPress={() => router.push("/routines")}
+            />
+            <Button
+              title="New Workout"
+              variant="secondary"
+              className="h-12 w-full self-stretch"
+              onPress={() => router.push(`/workout/${startSession()}`)}
+            />
+          </View>
         )}
 
         {lastSession ? (
@@ -74,9 +80,9 @@ export default function LogScreen() {
         )}
 
         <View>
-          <Label>Presets</Label>
+          <Label>Routines</Label>
           {folders.length === 0 ? (
-            <Muted className="mt-2">No folders yet.</Muted>
+            <Muted className="mt-2">No routines yet.</Muted>
           ) : (
             <View className="mt-2">
               {folders.map((folder, i) => {
@@ -96,7 +102,7 @@ export default function LogScreen() {
                         {folder.name}
                       </Text>
                       <Muted className="mt-0.5 tabular-nums">
-                        {count} workouts
+                        {count} {count === 1 ? "day" : "days"}
                       </Muted>
                     </View>
                     <Ionicons
@@ -110,10 +116,10 @@ export default function LogScreen() {
             </View>
           )}
           <Button
-            title="New folder"
+            title="All routines"
             variant="secondary"
             className="mt-3 w-full self-stretch"
-            onPress={handleNewFolder}
+            onPress={() => router.push("/routines")}
           />
         </View>
       </ScrollView>
