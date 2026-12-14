@@ -1,5 +1,6 @@
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { Card, Label, Muted, Segmented, Title } from "@/components/ui";
+import { GUIDE_ATTRIBUTION } from "@/guide";
 import { useAppStore } from "@/store";
 import { MUSCLE_GROUPS } from "@/types";
 import type { Unit } from "@/types";
@@ -73,6 +74,38 @@ export default function SettingsScreen() {
             Data is in-memory only in this version — it resets when the app
             reloads.
           </Muted>
+        </Card>
+
+        <Card>
+          <Title>Credits</Title>
+          <Muted className="mt-1">
+            Exercise library metadata and pose artwork via the open-source
+            Workout Guide package. {GUIDE_ATTRIBUTION}
+          </Muted>
+          <Pressable
+            className="mt-2 active:opacity-60"
+            onPress={() =>
+              Linking.openURL("https://creativecommons.org/licenses/by-sa/4.0/")
+            }
+          >
+            <Text className="text-sm font-bold text-accent">
+              CC BY-SA 4.0 license
+            </Text>
+          </Pressable>
+          <Pressable
+            className="mt-1.5 active:opacity-60"
+            onPress={() => Linking.openURL("https://github.com/everkinetic/data")}
+          >
+            <Text className="text-sm font-bold text-accent">
+              Everkinetic exercise data (GitHub)
+            </Text>
+          </Pressable>
+          <Pressable
+            className="mt-1.5 active:opacity-60"
+            onPress={() => Linking.openURL("https://bryllim.com")}
+          >
+            <Text className="text-sm font-bold text-accent">Bryl Lim</Text>
+          </Pressable>
         </Card>
 
         <Label className="text-center">

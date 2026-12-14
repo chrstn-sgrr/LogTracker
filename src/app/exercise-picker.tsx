@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { FlatList, Image, Pressable, Text, View } from "react-native";
 import { Input, Muted } from "@/components/ui";
+import { guideFrameUrl } from "@/guide";
 import { useAppStore } from "@/store";
 
 export default function ExercisePickerScreen() {
@@ -52,9 +53,16 @@ export default function ExercisePickerScreen() {
               }
               router.back();
             }}
-            className="flex-row items-center justify-between bg-zinc-950 px-1 py-4 active:opacity-60"
+            className="flex-row items-center gap-3 bg-zinc-950 px-1 py-3 active:opacity-60"
           >
-            <Text className="text-base font-medium text-zinc-100">
+            {item.guideSlug && (
+              <Image
+                source={{ uri: guideFrameUrl(item.guideSlug, 1) }}
+                className="h-11 w-11 rounded-lg bg-zinc-900"
+                resizeMode="contain"
+              />
+            )}
+            <Text className="flex-1 text-base font-medium text-zinc-100">
               {item.name}
             </Text>
             <Text className="text-[10px] font-bold uppercase tracking-[0.12em] text-zinc-600">

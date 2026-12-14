@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { router } from "expo-router";
-import { ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button, Input, Label, Muted } from "@/components/ui";
 import { MUSCLE_GROUPS } from "@/types";
 import type { Exercise } from "@/types";
@@ -65,19 +65,27 @@ export default function ExercisesScreen() {
 
 function ExerciseRow({ exercise, first }: { exercise: Exercise; first: boolean }) {
   return (
-    <View
-      className={`py-3.5 ${first ? "" : "border-t border-zinc-800/60"}`}
+    <Pressable
+      onPress={() => router.push(`/exercise/${exercise.id}`)}
+      className={`py-3.5 active:opacity-60 ${first ? "" : "border-t border-zinc-800/60"}`}
     >
       <View className="flex-row items-center justify-between">
         <Text className="text-base font-medium text-zinc-100">
           {exercise.name}
         </Text>
-        {exercise.isCustom && (
-          <Text className="text-[10px] font-bold uppercase tracking-[0.12em] text-zinc-500">
-            custom
-          </Text>
-        )}
+        <View className="flex-row gap-2">
+          {exercise.isCustom && (
+            <Text className="text-[10px] font-bold uppercase tracking-[0.12em] text-zinc-500">
+              custom
+            </Text>
+          )}
+          {exercise.isMachine && (
+            <Text className="text-[10px] font-bold uppercase tracking-[0.12em] text-zinc-500">
+              machine
+            </Text>
+          )}
+        </View>
       </View>
-    </View>
+    </Pressable>
   );
 }
