@@ -61,6 +61,48 @@ export function formatWeight(weight: number, unit: Unit): string {
   return `${display} ${unit}`;
 }
 
+export const DEFAULT_REST_SECONDS = 90;
+
+/** Rest choices for the routine picker: 30s steps up to 5 minutes. */
+export const REST_OPTIONS: number[] = Array.from({ length: 10 }, (_, i) => (i + 1) * 30);
+
+export function formatRestDuration(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
+
+export interface ChartPoint {
+  x: number;
+  y: number;
+}
+
+/** Evenly spaced points scaled to the values' min/max range (with padding). */
+export function chartPoints(
+  values: number[],
+  width: number,
+  height: number,
+): ChartPoint[] {
+  if (values.length === 0 || width <= 12 || height <= 16) return [];
+  const padX = 6;
+  const padY = 8;
+  let min = Math.min(...values);
+  let max = Math.max(...values);
+  if (min === max) {
+    min -= 1;
+    max += 1;
+  } else {
+    const pad = (max - min) * 0.15;
+    min -= pad;
+    max += pad;
+  }
+  const plotW = width - padX * 2;
+  const plotH = height - padY * 2;
+  return values.map((value, i) => ({
+    x: values.length === 1 ? width / 2 : padX + (i / (values.length - 1)) * plotW,
+    y: padY + (1 - (value - min) / (max - min)) * plotH,
+  }));
+}
+
 export function formatDateTime(timestamp: number): string {
   return new Date(timestamp).toLocaleString(undefined, {
     month: "short",

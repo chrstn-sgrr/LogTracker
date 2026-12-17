@@ -8,7 +8,7 @@ describe("preset workouts", () => {
       sessions: [],
       activeSessionId: null,
       unit: "lb",
-      restDurationSeconds: 90,
+      bodyweightEntries: [],
       folders: [],
       templateWorkouts: [],
     });
@@ -26,7 +26,11 @@ describe("preset workouts", () => {
       .getState()
       .templateWorkouts.find((w) => w.id === workoutId)!;
     const templateExerciseId = template.exercises[0].id;
-    store.addSetToTemplate(workoutId, templateExerciseId);
+    expect(template.exercises[0].sets).toHaveLength(1);
+    expect(template.exercises[0].sets[0]).toMatchObject({
+      weight: 0,
+      unit: "lb",
+    });
     const setId = useAppStore
       .getState()
       .templateWorkouts.find((w) => w.id === workoutId)!.exercises[0].sets[0].id;
@@ -62,12 +66,12 @@ describe("preset workouts", () => {
     const templateExerciseId = useAppStore
       .getState()
       .templateWorkouts.find((w) => w.id === workoutId)!.exercises[0].id;
-    store.addSetToTemplate(workoutId, templateExerciseId);
     store.updateTemplateExercise(workoutId, templateExerciseId, {
       machineBrand: "Life Fitness",
       notes: "Seat low",
       repMin: 8,
       repMax: 12,
+      restSeconds: 180,
     });
 
     const sessionId = store.startSessionFromTemplate(workoutId);
@@ -81,6 +85,7 @@ describe("preset workouts", () => {
       notes: "Seat low",
       targetRepMin: 8,
       targetRepMax: 12,
+      restSeconds: 180,
     });
     expect(sessionExercise.sets[0]).toMatchObject({ reps: 0, done: false });
 
@@ -95,5 +100,30 @@ describe("preset workouts", () => {
       machineBrand: "Hammer Strength",
       notes: "Different gym today",
     });
+  });
+});
+
+describe("bodyweight", () => {
+  beforeEach(() => {
+    useAppStore.setState({ bodyweightEntries: [], unit: "lb" });
+  });
+
+  it("keeps one entry per day, replaced by a later log the same day", () => {
+    const store = useAppStore.getState();
+    store.logBodyweight(80, "kg");
+    store.logBodyweight(79.5, "kg");
+
+    const entries = useAppStore.getState().bodyweightEntries;
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ weight: 79.5, unit: "kg" });
+    expect(entries[0].date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("rejects non-positive weights", () => {
+    const store = useAppStore.getState();
+    store.logBodyweight(0, "lb");
+    store.logBodyweight(-3, "lb");
+    store.logBodyweight(Number.NaN, "lb");
+    expect(useAppStore.getState().bodyweightEntries).toEqual([]);
   });
 });

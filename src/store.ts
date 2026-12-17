@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { createSeedExercises } from "./seed";
 import type {
+  BodyweightEntry,
   Exercise,
   Folder,
   MuscleGroup,
@@ -14,12 +15,19 @@ import type {
 } from "./types";
 import { uid } from "./uid";
 
+function todayKey(): string {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
 interface AppState {
   exercises: Exercise[];
   sessions: Session[];
   activeSessionId: string | null;
   unit: Unit;
-  restDurationSeconds: number;
+  bodyweightEntries: BodyweightEntry[];
   folders: Folder[];
   templateWorkouts: TemplateWorkout[];
 
@@ -49,8 +57,8 @@ interface AppState {
   finishSession: (sessionId: string) => void;
   discardSession: (sessionId: string) => void;
   setUnit: (unit: Unit) => void;
+  logBodyweight: (weight: number, unit: Unit) => void;
 
-  setRestDuration: (seconds: number) => void;
   addFolder: (name: string) => string;
   renameFolder: (id: string, name: string) => void;
   deleteFolder: (id: string) => void;
@@ -70,7 +78,10 @@ interface AppState {
     templateId: string,
     templateExerciseId: string,
     patch: Partial<
-      Pick<TemplateExercise, "machineBrand" | "notes" | "repMin" | "repMax">
+      Pick<
+        TemplateExercise,
+        "machineBrand" | "notes" | "repMin" | "repMax" | "restSeconds"
+      >
     >,
   ) => void;
   removeSetFromTemplate: (
@@ -86,7 +97,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   sessions: [],
   activeSessionId: null,
   unit: "lb",
-  restDurationSeconds: 90,
+  bodyweightEntries: [],
   folders: [],
   templateWorkouts: [],
 
@@ -251,8 +262,26 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setUnit: (unit) => set({ unit }),
 
-  setRestDuration: (seconds) =>
-    set({ restDurationSeconds: Math.min(300, Math.max(15, Math.round(seconds))) }),
+  logBodyweight: (weight, unit) => {
+    if (!Number.isFinite(weight) || weight <= 0) return;
+    const date = todayKey();
+    set((state) => {
+      const existing = state.bodyweightEntries.find((e) => e.date === date);
+      if (existing) {
+        return {
+          bodyweightEntries: state.bodyweightEntries.map((e) =>
+            e.id === existing.id ? { ...e, weight, unit } : e,
+          ),
+        };
+      }
+      return {
+        bodyweightEntries: [
+          ...state.bodyweightEntries,
+          { id: uid(), date, weight, unit },
+        ],
+      };
+    });
+  },
 
   addFolder: (name) => {
     const id = uid();
@@ -312,7 +341,11 @@ export const useAppStore = create<AppState>((set, get) => ({
               ...w,
               exercises: [
                 ...w.exercises,
-                { id: uid(), exerciseId, sets: [] },
+                {
+                  id: uid(),
+                  exerciseId,
+                  sets: [{ id: uid(), weight: 0, unit: state.unit }],
+                },
               ],
             }
           : w,
@@ -426,6 +459,8 @@ export const useAppStore = create<AppState>((set, get) => ({
           notes: entry.notes ?? "",
           targetRepMin: entry.repMin && entry.repMin > 0 ? entry.repMin : undefined,
           targetRepMax: entry.repMax && entry.repMax > 0 ? entry.repMax : undefined,
+          restSeconds:
+            entry.restSeconds && entry.restSeconds > 0 ? entry.restSeconds : undefined,
           sets: entry.sets.map((s) => ({
             id: uid(),
             weight: s.weight,

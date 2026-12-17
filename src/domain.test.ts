@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  REST_OPTIONS,
+  chartPoints,
   convertWeight,
+  formatRestDuration,
   formatWeight,
   lastPerformanceFor,
   normalizeBrand,
@@ -110,6 +113,40 @@ describe("convertWeight", () => {
 
   it("is identity when units match", () => {
     expect(convertWeight(100, "kg", "kg")).toBe(100);
+  });
+});
+
+describe("rest options", () => {
+  it("steps 30s from 30 up to 5 minutes", () => {
+    expect(REST_OPTIONS).toEqual([30, 60, 90, 120, 150, 180, 210, 240, 270, 300]);
+  });
+
+  it("formats as m:ss", () => {
+    expect(formatRestDuration(30)).toBe("0:30");
+    expect(formatRestDuration(60)).toBe("1:00");
+    expect(formatRestDuration(90)).toBe("1:30");
+    expect(formatRestDuration(300)).toBe("5:00");
+  });
+});
+
+describe("chartPoints", () => {
+  it("returns no points without values or room", () => {
+    expect(chartPoints([], 100, 100)).toEqual([]);
+    expect(chartPoints([80], 10, 100)).toEqual([]);
+  });
+
+  it("centers a single point", () => {
+    expect(chartPoints([80], 100, 100)).toEqual([{ x: 50, y: 50 }]);
+  });
+
+  it("puts higher values higher on screen, inside the plot bounds", () => {
+    const points = chartPoints([70, 80, 75], 100, 100);
+    expect(points).toHaveLength(3);
+    expect(points[1].y).toBeLessThan(points[0].y);
+    expect(points[1].y).toBeGreaterThanOrEqual(8);
+    expect(points[0].y).toBeLessThanOrEqual(92);
+    expect(points[0].x).toBeGreaterThanOrEqual(6);
+    expect(points[2].x).toBeLessThanOrEqual(94);
   });
 });
 

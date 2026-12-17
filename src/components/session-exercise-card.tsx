@@ -1,16 +1,14 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
-import {
-  Modal,
-  Pressable,
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { Exercise, SessionExercise, SetEntry, Unit } from "@/types";
-import { formatWeight } from "@/domain";
+import {
+  DEFAULT_REST_SECONDS,
+  REST_OPTIONS,
+  formatRestDuration,
+  formatWeight,
+} from "@/domain";
 import { IconButton, Label, Muted, Segmented, Title } from "@/components/ui";
 
 export interface ExerciseMetaPatch {
@@ -18,14 +16,10 @@ export interface ExerciseMetaPatch {
   notes?: string;
   targetRepMin?: number;
   targetRepMax?: number;
+  restSeconds?: number;
 }
 
 const UNITS: readonly Unit[] = ["lb", "kg"];
-
-function weightOptions(unit: Unit): number[] {
-  const step = unit === "kg" ? 2.5 : 5;
-  return Array.from({ length: 101 }, (_, i) => i * step);
-}
 
 function Sheet({
   title,
@@ -57,69 +51,39 @@ function Sheet({
   );
 }
 
-function OptionRow({
-  label,
-  hint,
-  selected,
-  onPress,
-}: {
-  label: string;
-  hint?: string;
-  selected: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      className={`flex-row items-center justify-between rounded-lg px-3 py-3 ${
-        selected ? "bg-zinc-800" : "active:bg-zinc-800"
-      }`}
-    >
-      <View className="flex-row items-baseline gap-2">
-        <Text
-          className={`text-base tabular-nums ${
-            selected ? "font-bold text-zinc-50" : "text-zinc-300"
-          }`}
-        >
-          {label}
-        </Text>
-        {hint && (
-          <Text className="text-xs uppercase tracking-wide text-zinc-600">
-            {hint}
-          </Text>
-        )}
-      </View>
-      {selected && <Ionicons name="checkmark" size={16} color="#a3e635" />}
-    </Pressable>
-  );
-}
-
 function WeightSheet({
   value,
   unit,
+  lockedUnit,
   onSelect,
   onClose,
 }: {
   value: number;
   unit: Unit;
+  /** Routine editor: picker is locked to the Settings unit, no toggle. */
+  lockedUnit?: Unit;
   onSelect: (weight: number, unit: Unit) => void;
   onClose: () => void;
 }) {
   const [draftUnit, setDraftUnit] = useState(unit);
-  const [text, setText] = useState(value > 0 ? String(value) : "");
-  const options = useMemo(() => weightOptions(draftUnit), [draftUnit]);
+  const pickerUnit = lockedUnit ?? draftUnit;
+  // A stored weight in another unit is never relabelled as a picker value.
+  const sameUnit = pickerUnit === unit;
+  const [text, setText] = useState(value > 0 && sameUnit ? String(value) : "");
 
   const selectText = () => {
     if (text.trim() === "") return;
-    const parsed = Number(text);
+    const parsed = Number(text.trim().replace(",", "."));
     if (Number.isFinite(parsed) && parsed >= 0) {
-      onSelect(parsed, draftUnit);
+      onSelect(parsed, pickerUnit);
     }
   };
 
   return (
-    <Sheet title={`Weight · ${draftUnit}`} onClose={onClose}>
-      <Segmented options={UNITS} value={draftUnit} onChange={setDraftUnit} />
+    <Sheet title={`Weight · ${pickerUnit}`} onClose={onClose}>
+      {!lockedUnit && (
+        <Segmented options={UNITS} value={draftUnit} onChange={setDraftUnit} />
+      )}
 
       <View className="mt-3 flex-row items-center gap-2">
         <TextInput
@@ -139,23 +103,6 @@ function WeightSheet({
           <Text className="text-sm font-bold text-zinc-950">Set</Text>
         </Pressable>
       </View>
-
-      <ScrollView
-        className="mt-3 max-h-64"
-        keyboardShouldPersistTaps="handled"
-      >
-        <View className="gap-1">
-          {options.map((option) => (
-            <OptionRow
-              key={option}
-              label={String(option)}
-              hint={draftUnit}
-              selected={option === value && draftUnit === unit}
-              onPress={() => onSelect(option, draftUnit)}
-            />
-          ))}
-        </View>
-      </ScrollView>
     </Sheet>
   );
 }
@@ -188,11 +135,53 @@ function PickerField({
   );
 }
 
+function RestSheet({
+  value,
+  onSelect,
+  onClose,
+}: {
+  value: number;
+  onSelect: (seconds: number) => void;
+  onClose: () => void;
+}) {
+  return (
+    <Sheet title="Rest timer" onClose={onClose}>
+      <ScrollView className="mt-3 max-h-64" keyboardShouldPersistTaps="handled">
+        <View className="gap-1">
+          {REST_OPTIONS.map((seconds) => (
+            <Pressable
+              key={seconds}
+              onPress={() => onSelect(seconds)}
+              className={`flex-row items-center justify-between rounded-lg px-3 py-3 ${
+                seconds === value ? "bg-zinc-800" : "active:bg-zinc-800"
+              }`}
+            >
+              <Text
+                className={`text-base tabular-nums ${
+                  seconds === value
+                    ? "font-bold text-zinc-50"
+                    : "text-zinc-300"
+                }`}
+              >
+                {formatRestDuration(seconds)}
+              </Text>
+              {seconds === value && (
+                <Ionicons name="checkmark" size={16} color="#a3e635" />
+              )}
+            </Pressable>
+          ))}
+        </View>
+      </ScrollView>
+    </Sheet>
+  );
+}
+
 function SetRow({
   set,
   index,
   editable,
   hideDone = false,
+  pickerUnit,
   prevSet = null,
   onChange,
   onRemove,
@@ -201,6 +190,7 @@ function SetRow({
   index: number;
   editable: boolean;
   hideDone?: boolean;
+  pickerUnit?: Unit;
   prevSet?: SetEntry | null;
   onChange?: (
     patch: Partial<Pick<SetEntry, "weight" | "unit" | "reps" | "done">>,
@@ -294,6 +284,7 @@ function SetRow({
         <WeightSheet
           value={set.weight}
           unit={set.unit}
+          lockedUnit={isTemplate ? pickerUnit : undefined}
           onSelect={(weight, unit) => {
             onChange?.({ weight, unit });
             setPicker(null);
@@ -316,6 +307,7 @@ export function SessionExerciseCard({
   prevPerformance,
   editable = false,
   hideDone = false,
+  pickerUnit,
   onChangeSet,
   onChangeMeta,
   onRemoveSet,
@@ -327,6 +319,8 @@ export function SessionExerciseCard({
   prevPerformance: SessionExercise | null;
   editable?: boolean;
   hideDone?: boolean;
+  /** Template mode only: lock the weight picker to this (Settings) unit. */
+  pickerUnit?: Unit;
   onChangeSet?: (
     setId: string,
     patch: Partial<Pick<SetEntry, "weight" | "unit" | "reps" | "done">>,
@@ -337,8 +331,12 @@ export function SessionExerciseCard({
   onRemoveExercise?: () => void;
 }) {
   const isTemplate = hideDone;
+  const [restPickerOpen, setRestPickerOpen] = useState(false);
   const brand = entry.machineBrand ?? "";
-  const showBrand = Boolean(exercise?.isMachine) || brand.trim() !== "";
+  const restSeconds =
+    entry.restSeconds && entry.restSeconds > 0
+      ? entry.restSeconds
+      : DEFAULT_REST_SECONDS;
   const repMin = entry.targetRepMin ?? 0;
   const repMax = entry.targetRepMax ?? 0;
   const hasRange = repMin > 0 || repMax > 0;
@@ -363,19 +361,6 @@ export function SessionExerciseCard({
         )}
       </View>
 
-      {editable && showBrand && onChangeMeta && (
-        <View className="mt-3">
-          <Label>Machine brand (optional)</Label>
-          <TextInput
-            className="mt-1.5 h-11 rounded-lg border border-zinc-800 bg-zinc-950 px-3 text-base text-zinc-50"
-            value={brand}
-            onChangeText={(text) => onChangeMeta({ machineBrand: text })}
-            placeholder="e.g. Life Fitness"
-            placeholderTextColor="#52525b"
-            autoCapitalize="words"
-          />
-        </View>
-      )}
       {!editable && brand.trim() !== "" && (
         <Muted className="mt-1">Brand: {brand.trim()}</Muted>
       )}
@@ -405,6 +390,16 @@ export function SessionExerciseCard({
             placeholderTextColor="#52525b"
             keyboardType="number-pad"
             inputMode="numeric"
+          />
+        </View>
+      )}
+      {editable && isTemplate && onChangeMeta && (
+        <View className="mt-3 flex-row items-center gap-2">
+          <Label>Rest</Label>
+          <PickerField
+            placeholder="Rest"
+            value={formatRestDuration(restSeconds)}
+            onPress={() => setRestPickerOpen(true)}
           />
         </View>
       )}
@@ -441,6 +436,7 @@ export function SessionExerciseCard({
             index={i}
             editable={editable}
             hideDone={hideDone}
+            pickerUnit={pickerUnit}
             prevSet={!isTemplate ? (prevPerformance?.sets[i] ?? null) : null}
             onChange={editable ? (patch) => onChangeSet?.(set.id, patch) : undefined}
             onRemove={
@@ -467,6 +463,19 @@ export function SessionExerciseCard({
           />
         </View>
       )}
+      {editable && onChangeMeta && (
+        <View className="mt-3">
+          <Label>Machine brand</Label>
+          <TextInput
+            className="mt-1.5 h-11 rounded-lg border border-zinc-800 bg-zinc-950 px-3 text-base text-zinc-50"
+            value={brand}
+            onChangeText={(text) => onChangeMeta({ machineBrand: text })}
+            placeholder="e.g. Life Fitness"
+            placeholderTextColor="#52525b"
+            autoCapitalize="words"
+          />
+        </View>
+      )}
       {!editable && (entry.notes ?? "").trim() !== "" && (
         <View className="mt-3">
           <Label>Notes</Label>
@@ -486,6 +495,17 @@ export function SessionExerciseCard({
 
       {!editable && prevPerformance === null && (
         <Muted className="mt-2">First time logging this exercise.</Muted>
+      )}
+
+      {restPickerOpen && (
+        <RestSheet
+          value={restSeconds}
+          onSelect={(seconds) => {
+            onChangeMeta?.({ restSeconds: seconds });
+            setRestPickerOpen(false);
+          }}
+          onClose={() => setRestPickerOpen(false)}
+        />
       )}
     </View>
   );

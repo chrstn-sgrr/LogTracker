@@ -1,25 +1,83 @@
-import { Linking, Pressable, ScrollView, Text, View } from "react-native";
+import { useState } from "react";
+import { Linking, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { Card, Label, Muted, Segmented, Title } from "@/components/ui";
-import { GUIDE_ATTRIBUTION } from "@/guide";
+import { chartPoints, convertWeight, formatWeight } from "@/domain";
 import { useAppStore } from "@/store";
 import { MUSCLE_GROUPS } from "@/types";
 import type { Unit } from "@/types";
 
 const UNITS: Unit[] = ["lb", "kg"];
-const REST_OPTIONS = [15, 30, 45, 60, 90, 120, 150, 180, 240, 300];
 
-function formatDuration(seconds: number): string {
-  if (seconds < 60) return `${seconds}s`;
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return s === 0 ? `${m}m` : `${m}m ${s}s`;
+const MONTHS = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+function formatDay(date: string): string {
+  const [, month, day] = date.split("-");
+  const label = MONTHS[Number(month) - 1];
+  return label ? `${label} ${Number(day)}` : date;
+}
+
+function BodyweightChart({ values }: { values: number[] }) {
+  const [width, setWidth] = useState(0);
+  const height = 112;
+  const points = chartPoints(values, width, height);
+
+  return (
+    <View
+      className="mt-3 h-28 w-full"
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+    >
+      {points.slice(0, -1).map((point, i) => {
+        const next = points[i + 1];
+        const length = Math.hypot(next.x - point.x, next.y - point.y);
+        const angle = (Math.atan2(next.y - point.y, next.x - point.x) * 180) / Math.PI;
+        return (
+          <View
+            key={`segment-${i}`}
+            style={{
+              position: "absolute",
+              left: (point.x + next.x) / 2 - length / 2,
+              top: (point.y + next.y) / 2 - 1,
+              width: length,
+              height: 2,
+              backgroundColor: "#a3e635",
+              transform: [{ rotate: `${angle}deg` }],
+            }}
+          />
+        );
+      })}
+      {points.map((point, i) => (
+        <View
+          key={`point-${i}`}
+          className="absolute h-2.5 w-2.5 rounded-full bg-accent"
+          style={{ left: point.x - 5, top: point.y - 5 }}
+        />
+      ))}
+    </View>
+  );
 }
 
 export default function SettingsScreen() {
   const unit = useAppStore((s) => s.unit);
   const setUnit = useAppStore((s) => s.setUnit);
-  const restDurationSeconds = useAppStore((s) => s.restDurationSeconds);
-  const setRestDuration = useAppStore((s) => s.setRestDuration);
+  const bodyweightEntries = useAppStore((s) => s.bodyweightEntries);
+  const logBodyweight = useAppStore((s) => s.logBodyweight);
+  const [draftWeight, setDraftWeight] = useState("");
+
+  const sorted = [...bodyweightEntries].sort((a, b) => a.date.localeCompare(b.date));
+  const values = sorted.map((e) => convertWeight(e.weight, e.unit, unit));
+  const latest = sorted[sorted.length - 1];
+  const delta =
+    values.length > 1 ? values[values.length - 1] - values[0] : 0;
+
+  const handleLog = () => {
+    const parsed = Number(draftWeight.trim().replace(",", "."));
+    if (!Number.isFinite(parsed) || parsed <= 0) return;
+    logBodyweight(parsed, unit);
+    setDraftWeight("");
+  };
 
   return (
     <View className="flex-1 bg-zinc-950">
@@ -27,7 +85,8 @@ export default function SettingsScreen() {
         <Card>
           <Title>Units</Title>
           <Muted className="mt-1">
-            Applies to volume totals. Set weights are stored as entered.
+            Applies to volume totals and the routine weight picker. Logged
+            sets keep the unit they were entered in.
           </Muted>
           <Segmented
             options={UNITS}
@@ -38,34 +97,58 @@ export default function SettingsScreen() {
         </Card>
 
         <Card>
-          <Title>Rest timer</Title>
+          <Title>Bodyweight</Title>
           <Muted className="mt-1">
-            Starts after a set is marked done. Between 15s and 5m.
+            Optional weigh-ins, one per day. Logging again today replaces
+            today&apos;s entry.
           </Muted>
-          <View className="mt-3 flex-row flex-wrap gap-2">
-            {REST_OPTIONS.map((seconds) => {
-              const selected = seconds === restDurationSeconds;
-              return (
-                <Pressable
-                  key={seconds}
-                  onPress={() => setRestDuration(seconds)}
-                  className={`rounded-lg px-3 py-2 active:bg-zinc-800 ${
-                    selected
-                      ? "bg-accent"
-                      : "border border-zinc-800 bg-zinc-950"
-                  }`}
-                >
-                  <Text
-                    className={`text-sm font-bold ${
-                      selected ? "text-zinc-950" : "text-zinc-400"
-                    }`}
-                  >
-                    {formatDuration(seconds)}
-                  </Text>
-                </Pressable>
-              );
-            })}
+          {latest && (
+            <View className="mt-2 flex-row items-baseline gap-2">
+              <Text className="text-xl font-bold text-zinc-50 tabular-nums">
+                {formatWeight(values[values.length - 1], unit)}
+              </Text>
+              {values.length > 1 && (
+                <Text className="text-sm font-semibold text-accent tabular-nums">
+                  {delta > 0 ? "+" : ""}
+                  {formatWeight(delta, unit)}
+                </Text>
+              )}
+              <Muted>{formatDay(latest.date)}</Muted>
+            </View>
+          )}
+          <View className="mt-3 flex-row items-center gap-2">
+            <TextInput
+              className="h-11 flex-1 rounded-lg border border-zinc-800 bg-zinc-950 px-3 text-base text-zinc-50 tabular-nums"
+              value={draftWeight}
+              onChangeText={setDraftWeight}
+              onSubmitEditing={handleLog}
+              keyboardType="decimal-pad"
+              inputMode="decimal"
+              placeholder={`Body weight (${unit})`}
+              placeholderTextColor="#52525b"
+            />
+            <Pressable
+              onPress={handleLog}
+              className="h-11 items-center justify-center rounded-lg bg-accent px-4 active:bg-lime-300"
+            >
+              <Text className="text-sm font-bold text-zinc-950">Log</Text>
+            </Pressable>
           </View>
+          {values.length >= 2 ? (
+            <>
+              <BodyweightChart values={values} />
+              <View className="mt-1 flex-row justify-between">
+                <Muted>{formatDay(sorted[0].date)}</Muted>
+                <Muted>{formatDay(latest.date)}</Muted>
+              </View>
+            </>
+          ) : (
+            <Muted className="mt-2">
+              {values.length === 1
+                ? "Log another weigh-in to see your trend."
+                : "No weigh-ins yet. Log one whenever you weigh in."}
+            </Muted>
+          )}
         </Card>
 
         <Card>
@@ -79,19 +162,9 @@ export default function SettingsScreen() {
         <Card>
           <Title>Credits</Title>
           <Muted className="mt-1">
-            Exercise library metadata and pose artwork via the open-source
-            Workout Guide package. {GUIDE_ATTRIBUTION}
+            Exercise library metadata via the open-source Workout Guide
+            package (@bryllim/workout-guide, MIT).
           </Muted>
-          <Pressable
-            className="mt-2 active:opacity-60"
-            onPress={() =>
-              Linking.openURL("https://creativecommons.org/licenses/by-sa/4.0/")
-            }
-          >
-            <Text className="text-sm font-bold text-accent">
-              CC BY-SA 4.0 license
-            </Text>
-          </Pressable>
           <Pressable
             className="mt-1.5 active:opacity-60"
             onPress={() => Linking.openURL("https://github.com/everkinetic/data")}

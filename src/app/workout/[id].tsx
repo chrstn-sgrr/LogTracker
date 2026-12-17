@@ -4,7 +4,9 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { SessionExerciseCard } from "@/components/session-exercise-card";
 import { Button, Card, ConfirmDialog, Label, Muted, Title } from "@/components/ui";
 import {
+  DEFAULT_REST_SECONDS,
   formatDateTime,
+  formatRestDuration,
   formatWeight,
   lastPerformanceFor,
   sessionVolume,
@@ -27,7 +29,6 @@ export default function WorkoutScreen() {
   const removeSet = useAppStore((s) => s.removeSet);
   const finishSession = useAppStore((s) => s.finishSession);
   const discardSession = useAppStore((s) => s.discardSession);
-  const restDurationSeconds = useAppStore((s) => s.restDurationSeconds);
 
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   const [confirmFinishOpen, setConfirmFinishOpen] = useState(false);
@@ -90,7 +91,7 @@ export default function WorkoutScreen() {
             <Label>Rest</Label>
             <View className="mt-1 flex-row items-center justify-between">
               <Text className="text-3xl font-bold text-accent tabular-nums">
-                {restRemaining}s
+                {formatRestDuration(restRemaining)}
               </Text>
               <Pressable
                 onPress={() => setRestEndsAt(null)}
@@ -126,8 +127,12 @@ export default function WorkoutScreen() {
             onChangeSet={(setId, patch) => {
               const target = entry.sets.find((s) => s.id === setId);
               if (patch.done === true && !target?.done) {
-                setRestEndsAt(Date.now() + restDurationSeconds * 1000);
-                setRestRemaining(restDurationSeconds);
+                const restSeconds =
+                  entry.restSeconds && entry.restSeconds > 0
+                    ? entry.restSeconds
+                    : DEFAULT_REST_SECONDS;
+                setRestEndsAt(Date.now() + restSeconds * 1000);
+                setRestRemaining(restSeconds);
               }
               markDone(session.id, entry.id, setId, patch);
             }}

@@ -14,8 +14,6 @@ export interface Exercise {
   muscleGroup: MuscleGroup;
   isCustom: boolean;
   isMachine?: boolean;
-  /** Slug into @bryllim/workout-guide for CDN pose frames, if from the guide. */
-  guideSlug?: string;
   equipment?: string;
   primaryMuscle?: string;
   secondaryMuscles?: string[];
@@ -39,6 +37,8 @@ export interface SessionExercise {
   /** Rep-range target snapshotted from the template, read-only in a session. */
   targetRepMin?: number;
   targetRepMax?: number;
+  /** Rest after a done set, snapshotted from the template; undefined = default. */
+  restSeconds?: number;
   sets: SetEntry[];
 }
 
@@ -47,6 +47,14 @@ export interface Session {
   startedAt: number;
   endedAt: number | null;
   exercises: SessionExercise[];
+}
+
+export interface BodyweightEntry {
+  id: string;
+  /** Local day key, YYYY-MM-DD. One entry per day; re-logging replaces it. */
+  date: string;
+  weight: number;
+  unit: Unit;
 }
 
 export interface Folder {
@@ -69,6 +77,8 @@ export interface TemplateExercise {
   /** Target rep range for the exercise (not per set); 0/undefined = unset. */
   repMin?: number;
   repMax?: number;
+  /** Rest after a done set for this exercise; undefined = default. */
+  restSeconds?: number;
   sets: TemplateSet[];
 }
 

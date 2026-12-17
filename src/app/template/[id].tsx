@@ -12,6 +12,7 @@ export default function TemplateScreen() {
     s.templateWorkouts.find((w) => w.id === id),
   );
   const exercises = useAppStore((s) => s.exercises);
+  const unit = useAppStore((s) => s.unit);
   const renameTemplateWorkout = useAppStore((s) => s.renameTemplateWorkout);
   const deleteTemplateWorkout = useAppStore((s) => s.deleteTemplateWorkout);
   const removeExerciseFromTemplate = useAppStore(
@@ -77,6 +78,7 @@ export default function TemplateScreen() {
             notes: entry.notes ?? "",
             targetRepMin: entry.repMin,
             targetRepMax: entry.repMax,
+            restSeconds: entry.restSeconds,
             sets: entry.sets.map((s) => ({
               id: s.id,
               weight: s.weight,
@@ -93,6 +95,7 @@ export default function TemplateScreen() {
               prevPerformance={null}
               editable
               hideDone
+              pickerUnit={unit}
               onChangeSet={(setId, patch) =>
                 updateTemplateSet(template.id, entry.id, setId, {
                   ...(patch.weight !== undefined ? { weight: patch.weight } : {}),
@@ -110,6 +113,9 @@ export default function TemplateScreen() {
                     : {}),
                   ...(patch.targetRepMax !== undefined
                     ? { repMax: patch.targetRepMax }
+                    : {}),
+                  ...(patch.restSeconds !== undefined
+                    ? { restSeconds: patch.restSeconds }
                     : {}),
                 })
               }
