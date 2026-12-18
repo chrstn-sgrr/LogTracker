@@ -48,15 +48,15 @@ export default function LogScreen() {
         ) : (
           <View className="gap-2">
             <Button
-              title="Start Routine"
+              title="Start Workout"
               className="h-14 w-full self-stretch"
-              onPress={() => router.push("/routines")}
+              onPress={() => router.push(`/workout/${startSession()}`)}
             />
             <Button
-              title="New Workout"
+              title="Create Routine"
               variant="secondary"
               className="h-12 w-full self-stretch"
-              onPress={() => router.push(`/workout/${startSession()}`)}
+              onPress={() => router.push("/routines")}
             />
           </View>
         )}
@@ -121,12 +121,6 @@ export default function LogScreen() {
               })}
             </View>
           )}
-          <Button
-            title="All routines"
-            variant="ghost"
-            className="mt-1 w-full self-stretch"
-            onPress={() => router.push("/routines")}
-          />
         </View>
       </ScrollView>
     </View>
