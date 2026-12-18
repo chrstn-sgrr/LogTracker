@@ -10,6 +10,8 @@ import {
   formatWeight,
 } from "@/domain";
 import { IconButton, Label, Muted, Segmented, Title } from "@/components/ui";
+import { useAppStore } from "@/store";
+import { getAccentPreset } from "@/theme";
 
 export interface ExerciseMetaPatch {
   machineBrand?: string;
@@ -98,7 +100,7 @@ function WeightSheet({
         />
         <Pressable
           onPress={selectText}
-          className="h-12 items-center justify-center rounded-xl bg-accent px-5 active:bg-lime-300"
+          className="h-12 items-center justify-center rounded-xl bg-accent px-5 active:opacity-80"
         >
           <Text className="text-sm font-bold text-zinc-950">Set</Text>
         </Pressable>
@@ -148,6 +150,7 @@ function RestSheet({
   onSelect: (seconds: number) => void;
   onClose: () => void;
 }) {
+  const accentHex = getAccentPreset(useAppStore((s) => s.accentId)).hex;
   return (
     <Sheet title="Rest timer" onClose={onClose}>
       <ScrollView
@@ -174,7 +177,7 @@ function RestSheet({
                 {formatRestDuration(seconds)}
               </Text>
               {seconds === value && (
-                <Ionicons name="checkmark" size={16} color="#a3e635" />
+                <Ionicons name="checkmark" size={16} color={accentHex} />
               )}
             </Pressable>
           ))}
@@ -339,6 +342,7 @@ export function SessionExerciseCard({
   onRemoveExercise?: () => void;
 }) {
   const isTemplate = hideDone;
+  const accentHex = getAccentPreset(useAppStore((s) => s.accentId)).hex;
   const [restPickerOpen, setRestPickerOpen] = useState(false);
   const brand = entry.machineBrand ?? "";
   const restSeconds =
@@ -495,7 +499,7 @@ export function SessionExerciseCard({
           onPress={onAddSet}
           className="mt-3 h-12 flex-row items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-700 active:bg-zinc-800"
         >
-          <Ionicons name="add" size={16} color="#a3e635" />
+          <Ionicons name="add" size={16} color={accentHex} />
           <Text className="text-sm font-semibold text-accent">Add set</Text>
         </Pressable>
       )}

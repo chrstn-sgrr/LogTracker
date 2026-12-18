@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { createSeedExercises } from "./seed";
+import { DEFAULT_ACCENT_ID, getAccentPreset } from "./theme";
 import type {
   BodyweightEntry,
   Exercise,
@@ -27,6 +28,7 @@ interface AppState {
   sessions: Session[];
   activeSessionId: string | null;
   unit: Unit;
+  accentId: string;
   bodyweightEntries: BodyweightEntry[];
   folders: Folder[];
   templateWorkouts: TemplateWorkout[];
@@ -57,6 +59,7 @@ interface AppState {
   finishSession: (sessionId: string) => void;
   discardSession: (sessionId: string) => void;
   setUnit: (unit: Unit) => void;
+  setAccent: (id: string) => void;
   logBodyweight: (weight: number, unit: Unit) => void;
 
   addFolder: (name: string) => string;
@@ -97,6 +100,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   sessions: [],
   activeSessionId: null,
   unit: "lb",
+  accentId: DEFAULT_ACCENT_ID,
   bodyweightEntries: [],
   folders: [],
   templateWorkouts: [],
@@ -261,6 +265,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     })),
 
   setUnit: (unit) => set({ unit }),
+
+  setAccent: (id) => {
+    if (getAccentPreset(id).id !== id) return;
+    set({ accentId: id });
+  },
 
   logBodyweight: (weight, unit) => {
     if (!Number.isFinite(weight) || weight <= 0) return;

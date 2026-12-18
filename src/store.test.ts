@@ -8,6 +8,7 @@ describe("preset workouts", () => {
       sessions: [],
       activeSessionId: null,
       unit: "lb",
+      accentId: "lime",
       bodyweightEntries: [],
       folders: [],
       templateWorkouts: [],
@@ -100,6 +101,17 @@ describe("preset workouts", () => {
       machineBrand: "Hammer Strength",
       notes: "Different gym today",
     });
+  });
+});
+
+describe("accent color", () => {
+  it("defaults to lime and accepts known presets only", () => {
+    const store = useAppStore.getState();
+    expect(useAppStore.getState().accentId).toBe("lime");
+    store.setAccent("violet");
+    expect(useAppStore.getState().accentId).toBe("violet");
+    store.setAccent("bogus");
+    expect(useAppStore.getState().accentId).toBe("violet");
   });
 });
 

@@ -54,7 +54,7 @@ export function Button({
 }) {
   const state =
     variant === "primary"
-      ? "bg-accent active:bg-lime-300"
+      ? "bg-accent active:opacity-80"
       : variant === "destructive"
         ? "border border-red-500/30 bg-red-500/10 active:bg-red-500/20"
         : variant === "ghost"
@@ -153,7 +153,7 @@ export function IconButton({
 }) {
   const box = size === "md" ? "h-11 w-11" : "h-10 w-10";
   const face = active
-    ? "border-accent bg-accent active:bg-lime-200"
+    ? "border-accent bg-accent active:opacity-80"
     : dim
       ? "border-transparent bg-transparent active:bg-zinc-800"
       : "border-line bg-inset active:bg-zinc-800";

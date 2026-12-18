@@ -1,8 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 import { BG } from "@/constants";
+import { useAppStore } from "@/store";
+import { getAccentPreset } from "@/theme";
 
 export default function TabsLayout() {
+  const accentId = useAppStore((s) => s.accentId);
+
   return (
     <Tabs
       screenOptions={{
@@ -11,7 +15,7 @@ export default function TabsLayout() {
         headerTitleStyle: { fontWeight: "600" },
         headerShadowVisible: false,
         tabBarStyle: { backgroundColor: BG, borderTopColor: "rgba(255,255,255,0.08)" },
-        tabBarActiveTintColor: "#a3e635",
+        tabBarActiveTintColor: getAccentPreset(accentId).hex,
         tabBarInactiveTintColor: "#71717a",
       }}
     >

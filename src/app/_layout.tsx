@@ -1,11 +1,21 @@
 import "../global.css";
+import { View } from "react-native";
+import { vars } from "nativewind";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { BG } from "@/constants";
+import { useAppStore } from "@/store";
+import { getAccentPreset } from "@/theme";
 
 export default function RootLayout() {
+  const accentId = useAppStore((s) => s.accentId);
+  const accent = getAccentPreset(accentId);
+
   return (
-    <>
+    <View
+      style={[{ flex: 1 }, vars({ "--accent-rgb": accent.rgb })]}
+      className="bg-inset"
+    >
       <StatusBar style="light" />
       <Stack
         screenOptions={{
@@ -32,6 +42,6 @@ export default function RootLayout() {
           options={{ title: "New exercise", presentation: "modal" }}
         />
       </Stack>
-    </>
+    </View>
   );
 }

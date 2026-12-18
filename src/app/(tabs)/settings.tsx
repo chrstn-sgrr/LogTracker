@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Card, Label, Muted, Segmented, Title } from "@/components/ui";
 import { chartPoints, convertWeight, formatWeight } from "@/domain";
 import { useAppStore } from "@/store";
+import { ACCENT_PRESETS, getAccentPreset } from "@/theme";
 import { MUSCLE_GROUPS } from "@/types";
 import type { Unit } from "@/types";
 
@@ -21,6 +22,7 @@ function formatDay(date: string): string {
 }
 
 function BodyweightChart({ values }: { values: number[] }) {
+  const accentHex = getAccentPreset(useAppStore((s) => s.accentId)).hex;
   const [width, setWidth] = useState(0);
   const height = 112;
   const points = chartPoints(values, width, height);
@@ -43,7 +45,7 @@ function BodyweightChart({ values }: { values: number[] }) {
               top: (point.y + next.y) / 2 - 1,
               width: length,
               height: 2,
-              backgroundColor: "#a3e635",
+              backgroundColor: accentHex,
               transform: [{ rotate: `${angle}deg` }],
             }}
           />
@@ -63,6 +65,8 @@ function BodyweightChart({ values }: { values: number[] }) {
 export default function SettingsScreen() {
   const unit = useAppStore((s) => s.unit);
   const setUnit = useAppStore((s) => s.setUnit);
+  const accentId = useAppStore((s) => s.accentId);
+  const setAccent = useAppStore((s) => s.setAccent);
   const bodyweightEntries = useAppStore((s) => s.bodyweightEntries);
   const logBodyweight = useAppStore((s) => s.logBodyweight);
   const [draftWeight, setDraftWeight] = useState("");
@@ -83,6 +87,36 @@ export default function SettingsScreen() {
   return (
     <View className="flex-1 bg-zinc-950">
       <ScrollView contentContainerClassName="gap-4 p-4">
+        <Card>
+          <Title>Accent color</Title>
+          <Muted className="mt-1">Applies across the app instantly.</Muted>
+          <View className="mt-3 flex-row flex-wrap gap-3">
+            {ACCENT_PRESETS.map((preset) => {
+              const selected = preset.id === accentId;
+              return (
+                <Pressable
+                  key={preset.id}
+                  onPress={() => setAccent(preset.id)}
+                  accessibilityLabel={preset.name}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  className={`h-10 w-10 items-center justify-center rounded-full ${
+                    selected ? "border-2 border-zinc-50" : "border border-white/10"
+                  }`}
+                  style={{ backgroundColor: preset.hex }}
+                >
+                  {selected && (
+                    <Ionicons name="checkmark" size={18} color="#09090b" />
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text className="mt-2 text-sm text-zinc-300">
+            {getAccentPreset(accentId).name}
+          </Text>
+        </Card>
+
         <Card>
           <Title>Units</Title>
           <Muted className="mt-1">
@@ -130,7 +164,7 @@ export default function SettingsScreen() {
             />
             <Pressable
               onPress={handleLog}
-              className="h-12 items-center justify-center rounded-xl bg-accent px-5 active:bg-lime-300"
+              className="h-12 items-center justify-center rounded-xl bg-accent px-5 active:opacity-80"
             >
               <Text className="text-sm font-bold text-zinc-950">Log</Text>
             </Pressable>
