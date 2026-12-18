@@ -13,10 +13,27 @@ export function Card({
 }) {
   return (
     <View
-      className={`rounded-xl border border-zinc-800 bg-zinc-900 p-4 ${className ?? ""}`}
+      className={`rounded-2xl border border-line bg-surface p-4 ${className ?? ""}`}
     >
       {children}
     </View>
+  );
+}
+
+export function EmptyState({
+  icon,
+  message,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  message: string;
+}) {
+  return (
+    <Card className="items-center py-2">
+      <View className="h-11 w-11 items-center justify-center rounded-full bg-zinc-800">
+        <Ionicons name={icon} size={20} color="#a1a1aa" />
+      </View>
+      <Muted className="mt-3 text-center">{message}</Muted>
+    </Card>
   );
 }
 
@@ -24,18 +41,35 @@ export function Button({
   title,
   onPress,
   variant = "primary",
+  size = "md",
   disabled,
   className,
 }: {
   title: string;
   onPress: () => void;
-  variant?: "primary" | "secondary";
+  variant?: "primary" | "secondary" | "destructive" | "ghost";
+  size?: "md" | "sm";
   disabled?: boolean;
   className?: string;
 }) {
-  const state = variant === "primary"
-    ? "bg-accent active:bg-lime-300"
-    : "border border-zinc-700 bg-zinc-900 active:bg-zinc-800";
+  const state =
+    variant === "primary"
+      ? "bg-accent active:bg-lime-300"
+      : variant === "destructive"
+        ? "border border-red-500/30 bg-red-500/10 active:bg-red-500/20"
+        : variant === "ghost"
+          ? "bg-transparent active:bg-zinc-800"
+          : "border border-line bg-surface active:bg-zinc-800";
+  const textColor =
+    variant === "primary"
+      ? "text-zinc-950"
+      : variant === "destructive"
+        ? "text-red-300"
+        : variant === "ghost"
+          ? "text-zinc-300"
+          : "text-zinc-50";
+  const textWeight = variant === "primary" ? "font-bold" : "font-semibold";
+  const height = size === "sm" ? "h-10 px-4" : "h-12 px-5";
   return (
     <Pressable
       onPress={onPress}
@@ -43,14 +77,12 @@ export function Button({
       style={({ pressed }) =>
         pressed && !disabled ? { transform: [{ scale: 0.98 }] } : undefined
       }
-      className={`self-start flex-row items-center justify-center rounded-lg px-5 py-3 ${state} ${
+      className={`self-start flex-row items-center justify-center rounded-xl ${height} ${state} ${
         disabled ? "opacity-40" : ""
       } ${className ?? ""}`}
     >
       <Text
-        className={`text-base font-bold ${
-          variant === "primary" ? "text-zinc-950" : "text-zinc-100"
-        }`}
+        className={`${size === "sm" ? "text-sm" : "text-base"} ${textWeight} ${textColor}`}
       >
         {title}
       </Text>
@@ -82,7 +114,7 @@ export function ConfirmDialog({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
       <View className="flex-1 items-center justify-center p-4">
         <Pressable className="absolute inset-0 bg-black/70" onPress={onCancel} />
-        <View className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
+        <View className="w-full max-w-sm rounded-2xl border border-line bg-surface p-5">
           <Title>{title}</Title>
           <Muted className="mt-2">{message}</Muted>
           <View className="mt-4 flex-row gap-2">
@@ -92,12 +124,12 @@ export function ConfirmDialog({
               className="flex-1 self-stretch"
               onPress={onCancel}
             />
-            <Pressable
+            <Button
+              title={confirmLabel}
+              variant="destructive"
+              className="flex-1 self-stretch"
               onPress={onConfirm}
-              className="flex-1 flex-row items-center justify-center rounded-lg bg-red-600 px-5 py-3 active:bg-red-500"
-            >
-              <Text className="text-base font-bold text-white">{confirmLabel}</Text>
-            </Pressable>
+            />
           </View>
         </View>
       </View>
@@ -119,17 +151,17 @@ export function IconButton({
   active?: boolean;
   dim?: boolean;
 }) {
-  const box = size === "md" ? "h-11 w-11" : "h-11 w-9";
+  const box = size === "md" ? "h-11 w-11" : "h-10 w-10";
   const face = active
     ? "border-accent bg-accent active:bg-lime-200"
     : dim
       ? "border-transparent bg-transparent active:bg-zinc-800"
-      : "border-zinc-800 bg-zinc-950 active:bg-zinc-800";
-  const color = active ? "#09090b" : dim ? "#52525b" : "#71717a";
+      : "border-line bg-inset active:bg-zinc-800";
+  const color = active ? "#09090b" : dim ? "#71717a" : "#a1a1aa";
   return (
     <Pressable
       onPress={onPress}
-      className={`${box} items-center justify-center rounded-lg border ${face}`}
+      className={`${box} items-center justify-center rounded-full border ${face}`}
     >
       <Ionicons name={icon} size={size === "md" ? 18 : 16} color={color} />
     </Pressable>
@@ -145,8 +177,8 @@ export function Input({
   const [focused, setFocused] = useState(false);
   return (
     <TextInput
-      className={`h-12 rounded-lg border bg-zinc-950 px-3 text-base text-zinc-50 ${
-        focused ? "border-accent" : "border-zinc-800"
+      className={`h-12 rounded-xl border bg-inset px-3 text-base text-zinc-50 ${
+        focused ? "border-accent" : "border-line"
       } ${className ?? ""}`}
       onFocus={(e) => {
         setFocused(true);
@@ -172,7 +204,24 @@ export function Label({
 }) {
   return (
     <Text
-      className={`text-[11px] font-bold uppercase tracking-[0.12em] text-zinc-500 ${className ?? ""}`}
+      className={`text-[11px] font-bold uppercase tracking-[0.12em] text-zinc-400 ${className ?? ""}`}
+    >
+      {children}
+    </Text>
+  );
+}
+
+/** Section header for lists: sentence-case semibold, distinct from field labels. */
+export function SectionLabel({
+  className,
+  children,
+}: {
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Text
+      className={`text-sm font-semibold text-zinc-100 ${className ?? ""}`}
     >
       {children}
     </Text>
@@ -188,7 +237,7 @@ export function Title({
 }) {
   return (
     <Text
-      className={`text-xl font-bold tracking-tight text-zinc-50 ${className ?? ""}`}
+      className={`text-lg font-semibold tracking-tight text-zinc-50 ${className ?? ""}`}
     >
       {children}
     </Text>
@@ -203,7 +252,7 @@ export function Muted({
   children: ReactNode;
 }) {
   return (
-    <Text className={`text-sm text-zinc-500 ${className ?? ""}`}>
+    <Text className={`text-sm text-zinc-400 ${className ?? ""}`}>
       {children}
     </Text>
   );
@@ -223,7 +272,7 @@ export function Segmented<T extends string>({
 }) {
   return (
     <View
-      className={`flex-row rounded-lg border border-zinc-800 bg-zinc-950 p-1 ${className ?? ""}`}
+      className={`flex-row rounded-xl border border-line bg-inset p-1 ${className ?? ""}`}
     >
       {options.map((option) => {
         const selected = option === value;
@@ -231,8 +280,8 @@ export function Segmented<T extends string>({
           <Pressable
             key={option}
             onPress={() => onChange(option)}
-            className={`flex-1 items-center justify-center rounded-md py-2 active:bg-zinc-800 ${
-              selected ? "bg-zinc-800" : ""
+            className={`flex-1 items-center justify-center rounded-lg py-2 active:bg-zinc-800 ${
+              selected ? "bg-zinc-700" : ""
             }`}
           >
             <Text

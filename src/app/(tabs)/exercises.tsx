@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { router } from "expo-router";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { Button, Input, Label, Muted } from "@/components/ui";
+import { Button, Input, Muted, SectionLabel } from "@/components/ui";
 import { MUSCLE_GROUPS } from "@/types";
 import type { Exercise } from "@/types";
 import { useAppStore } from "@/store";
@@ -40,6 +40,7 @@ export default function ExercisesScreen() {
         <Button
           title="New exercise"
           variant="secondary"
+          className="w-full self-stretch"
           onPress={() => router.push("/new-exercise")}
         />
         {exercises.length === 0 && (
@@ -47,7 +48,7 @@ export default function ExercisesScreen() {
         )}
         {sections.map((section) => (
           <View key={section.title} className="pt-2">
-            <Label>{section.title}</Label>
+            <SectionLabel className="capitalize">{section.title}</SectionLabel>
             <View>
               {section.data.map((exercise, i) => (
                 <ExerciseRow key={exercise.id} exercise={exercise} first={i === 0} />
@@ -67,7 +68,7 @@ function ExerciseRow({ exercise, first }: { exercise: Exercise; first: boolean }
   return (
     <Pressable
       onPress={() => router.push(`/exercise/${exercise.id}`)}
-      className={`py-3.5 active:opacity-60 ${first ? "" : "border-t border-zinc-800/60"}`}
+      className={`py-3.5 active:opacity-60 ${first ? "" : "border-t border-white/[0.06]"}`}
     >
       <View className="flex-row items-center justify-between">
         <Text className="text-base font-medium text-zinc-100">
@@ -75,14 +76,18 @@ function ExerciseRow({ exercise, first }: { exercise: Exercise; first: boolean }
         </Text>
         <View className="flex-row gap-2">
           {exercise.isCustom && (
-            <Text className="text-[10px] font-bold uppercase tracking-[0.12em] text-zinc-500">
-              custom
-            </Text>
+            <View className="rounded-full bg-zinc-800 px-2 py-0.5">
+              <Text className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
+                custom
+              </Text>
+            </View>
           )}
           {exercise.isMachine && (
-            <Text className="text-[10px] font-bold uppercase tracking-[0.12em] text-zinc-500">
-              machine
-            </Text>
+            <View className="rounded-full bg-zinc-800 px-2 py-0.5">
+              <Text className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
+                machine
+              </Text>
+            </View>
           )}
         </View>
       </View>

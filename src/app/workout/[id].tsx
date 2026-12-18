@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SessionExerciseCard } from "@/components/session-exercise-card";
-import { Button, Card, ConfirmDialog, Label, Muted, Title } from "@/components/ui";
+import { Button, ConfirmDialog, EmptyState, Label, Muted } from "@/components/ui";
 import {
   DEFAULT_REST_SECONDS,
   formatDateTime,
@@ -87,7 +87,7 @@ export default function WorkoutScreen() {
         </View>
 
         {restEndsAt !== null && (
-          <View className="rounded-xl border border-accent/40 bg-zinc-900 p-4">
+          <View className="rounded-2xl border border-accent/30 bg-accent/10 p-4">
             <Label>Rest</Label>
             <View className="mt-1 flex-row items-center justify-between">
               <Text className="text-3xl font-bold text-accent tabular-nums">
@@ -95,21 +95,19 @@ export default function WorkoutScreen() {
               </Text>
               <Pressable
                 onPress={() => setRestEndsAt(null)}
-                className="rounded-lg border border-zinc-700 px-4 py-2 active:bg-zinc-800"
+                className="rounded-xl px-4 py-2 active:bg-white/10"
               >
-                <Text className="text-sm font-bold text-zinc-100">Skip</Text>
+                <Text className="text-sm font-semibold text-zinc-100">Skip</Text>
               </Pressable>
             </View>
           </View>
         )}
 
         {session.exercises.length === 0 && (
-          <Card>
-            <Title>Empty workout</Title>
-            <Muted className="mt-1">
-              Add exercises to start logging sets.
-            </Muted>
-          </Card>
+          <EmptyState
+            icon="barbell-outline"
+            message="Add exercises to start logging sets."
+          />
         )}
 
         {session.exercises.map((entry) => (
@@ -150,13 +148,14 @@ export default function WorkoutScreen() {
         <Button
           title="Add exercise"
           variant="secondary"
+          className="w-full self-stretch"
           onPress={() =>
             router.push(`/exercise-picker?sessionId=${session.id}`)
           }
         />
 
-        <View className="mt-2 gap-2">
-          <Button title="Finish workout" onPress={() => {
+        <View className="mt-2 gap-3">
+          <Button title="Finish workout" className="w-full self-stretch" onPress={() => {
             const completedSets = session.exercises.reduce(
               (count, entry) => count + entry.sets.filter((s) => s.done).length,
               0,
@@ -170,7 +169,8 @@ export default function WorkoutScreen() {
           }} />
           <Button
             title="Discard workout"
-            variant="secondary"
+            variant="destructive"
+            className="w-full self-stretch"
             onPress={() => setConfirmDiscardOpen(true)}
           />
         </View>

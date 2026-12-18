@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { router } from "expo-router";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { Button, Input, Label, Muted } from "@/components/ui";
+import { Button, Input, Label, Muted, Segmented } from "@/components/ui";
 import { useAppStore } from "@/store";
 import { MUSCLE_GROUPS } from "@/types";
 import type { MuscleGroup } from "@/types";
@@ -37,15 +37,15 @@ export default function NewExerciseScreen() {
                 <Pressable
                   key={group}
                   onPress={() => setMuscleGroup(group)}
-                  className={`rounded-lg px-4 py-2.5 active:bg-zinc-800 ${
+                  className={`rounded-full px-4 py-2.5 active:bg-zinc-800 ${
                     selected
                       ? "bg-accent"
-                      : "border border-zinc-800 bg-zinc-950"
+                      : "border border-line bg-inset"
                   }`}
                 >
                   <Text
-                    className={`text-sm font-bold capitalize ${
-                      selected ? "text-zinc-950" : "text-zinc-400"
+                    className={`text-sm font-semibold capitalize ${
+                      selected ? "text-zinc-950" : "text-zinc-300"
                     }`}
                   >
                     {group}
@@ -58,37 +58,14 @@ export default function NewExerciseScreen() {
 
         <View>
           <Label>Equipment</Label>
-          <View className="mt-2 flex-row gap-2">
-            {(
-              [
-                { label: "Free weight", value: false },
-                { label: "Machine", value: true },
-              ] as const
-            ).map((option) => {
-              const selected = isMachine === option.value;
-              return (
-                <Pressable
-                  key={option.label}
-                  onPress={() => setIsMachine(option.value)}
-                  className={`rounded-lg px-4 py-2.5 active:bg-zinc-800 ${
-                    selected
-                      ? "bg-accent"
-                      : "border border-zinc-800 bg-zinc-950"
-                  }`}
-                >
-                  <Text
-                    className={`text-sm font-bold ${
-                      selected ? "text-zinc-950" : "text-zinc-400"
-                    }`}
-                  >
-                    {option.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <Segmented
+            options={["Free weight", "Machine"] as const}
+            value={isMachine ? "Machine" : "Free weight"}
+            onChange={(value) => setIsMachine(value === "Machine")}
+            className="mt-2"
+          />
           <Muted className="mt-2">
-            Machine exercises get an optional brand field in workouts.
+            Machine brand is set per workout, for gyms with different equipment.
           </Muted>
         </View>
 

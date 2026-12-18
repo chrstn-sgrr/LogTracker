@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { FlatList, Pressable, Text, View } from "react-native";
-import { Input, Muted } from "@/components/ui";
+import { EmptyState, Input } from "@/components/ui";
 import { useAppStore } from "@/store";
 
 export default function ExercisePickerScreen() {
@@ -40,7 +40,7 @@ export default function ExercisePickerScreen() {
         keyExtractor={(item) => item.id}
         contentContainerClassName="px-4 pb-8"
         ItemSeparatorComponent={() => (
-          <View className="h-px bg-zinc-800" />
+          <View className="h-px bg-white/[0.06]" />
         )}
         renderItem={({ item }) => (
           <Pressable
@@ -57,12 +57,17 @@ export default function ExercisePickerScreen() {
             <Text className="flex-1 text-base font-medium text-zinc-100">
               {item.name}
             </Text>
-            <Text className="text-[10px] font-bold uppercase tracking-[0.12em] text-zinc-600">
+            <Text className="text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-500">
               {item.muscleGroup}
             </Text>
           </Pressable>
         )}
-        ListEmptyComponent={<Muted>No exercises match “{search}”.</Muted>}
+        ListEmptyComponent={
+          <EmptyState
+            icon="search-outline"
+            message={`No exercises match "${search}".`}
+          />
+        }
       />
     </View>
   );

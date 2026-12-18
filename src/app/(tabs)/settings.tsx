@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Linking, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { Card, Label, Muted, Segmented, Title } from "@/components/ui";
 import { chartPoints, convertWeight, formatWeight } from "@/domain";
 import { useAppStore } from "@/store";
@@ -26,7 +27,7 @@ function BodyweightChart({ values }: { values: number[] }) {
 
   return (
     <View
-      className="mt-3 h-28 w-full"
+      className="h-28 w-full"
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
     >
       {points.slice(0, -1).map((point, i) => {
@@ -118,7 +119,7 @@ export default function SettingsScreen() {
           )}
           <View className="mt-3 flex-row items-center gap-2">
             <TextInput
-              className="h-11 flex-1 rounded-lg border border-zinc-800 bg-zinc-950 px-3 text-base text-zinc-50 tabular-nums"
+              className="h-12 flex-1 rounded-xl border border-line bg-inset px-3 text-base text-zinc-50 tabular-nums"
               value={draftWeight}
               onChangeText={setDraftWeight}
               onSubmitEditing={handleLog}
@@ -129,19 +130,19 @@ export default function SettingsScreen() {
             />
             <Pressable
               onPress={handleLog}
-              className="h-11 items-center justify-center rounded-lg bg-accent px-4 active:bg-lime-300"
+              className="h-12 items-center justify-center rounded-xl bg-accent px-5 active:bg-lime-300"
             >
               <Text className="text-sm font-bold text-zinc-950">Log</Text>
             </Pressable>
           </View>
           {values.length >= 2 ? (
-            <>
+            <View className="mt-3 rounded-xl bg-inset p-3">
               <BodyweightChart values={values} />
               <View className="mt-1 flex-row justify-between">
                 <Muted>{formatDay(sorted[0].date)}</Muted>
                 <Muted>{formatDay(latest.date)}</Muted>
               </View>
-            </>
+            </View>
           ) : (
             <Muted className="mt-2">
               {values.length === 1
@@ -151,13 +152,13 @@ export default function SettingsScreen() {
           )}
         </Card>
 
-        <Card>
+        <View className="px-1">
           <Label>Storage</Label>
           <Muted className="mt-1">
             Data is in-memory only in this version — it resets when the app
             reloads.
           </Muted>
-        </Card>
+        </View>
 
         <Card>
           <Title>Credits</Title>
@@ -166,18 +167,20 @@ export default function SettingsScreen() {
             package (@bryllim/workout-guide, MIT).
           </Muted>
           <Pressable
-            className="mt-1.5 active:opacity-60"
+            className="mt-2 flex-row items-center justify-between py-1 active:opacity-60"
             onPress={() => Linking.openURL("https://github.com/everkinetic/data")}
           >
-            <Text className="text-sm font-bold text-accent">
+            <Text className="text-sm font-semibold text-zinc-100">
               Everkinetic exercise data (GitHub)
             </Text>
+            <Ionicons name="chevron-forward" size={16} color="#52525b" />
           </Pressable>
           <Pressable
-            className="mt-1.5 active:opacity-60"
+            className="flex-row items-center justify-between py-1 active:opacity-60"
             onPress={() => Linking.openURL("https://bryllim.com")}
           >
-            <Text className="text-sm font-bold text-accent">Bryl Lim</Text>
+            <Text className="text-sm font-semibold text-zinc-100">Bryl Lim</Text>
+            <Ionicons name="chevron-forward" size={16} color="#52525b" />
           </Pressable>
         </Card>
 

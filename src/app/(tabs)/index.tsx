@@ -1,7 +1,15 @@
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { Button, Card, Label, Muted, Title } from "@/components/ui";
+import {
+  Button,
+  Card,
+  EmptyState,
+  Label,
+  Muted,
+  SectionLabel,
+  Title,
+} from "@/components/ui";
 import { formatDateTime, formatWeight, sessionVolume } from "@/domain";
 import { useAppStore } from "@/store";
 
@@ -20,8 +28,7 @@ export default function LogScreen() {
     <View className="flex-1 bg-zinc-950">
       <ScrollView contentContainerClassName="gap-4 p-4">
         <View>
-          <Title>Welcome Back</Title>
-          <Muted className="mt-0.5">(user)</Muted>
+          <Title className="text-2xl">Welcome Back</Title>
         </View>
         {activeSession ? (
           <Card>
@@ -57,7 +64,7 @@ export default function LogScreen() {
         {lastSession ? (
           <Card>
             <Label>Last session</Label>
-            <Title className="mt-1">
+            <Title className="mt-1 text-xl">
               {lastSession.endedAt ? formatDateTime(lastSession.endedAt) : ""}
             </Title>
             <View className="mt-3 flex-row items-baseline gap-2">
@@ -67,24 +74,23 @@ export default function LogScreen() {
               <Label>volume</Label>
             </View>
             <Muted className="mt-1 tabular-nums">
-              {lastSession.exercises.length} exercises
+              {lastSession.exercises.length}{" "}
+              {lastSession.exercises.length === 1 ? "exercise" : "exercises"}
             </Muted>
           </Card>
         ) : (
-          <Card>
-            <Label>Ready</Label>
-            <Muted className="mt-1">
-              No sessions yet. Start your first workout.
-            </Muted>
-          </Card>
+          <EmptyState
+            icon="barbell-outline"
+            message="No sessions yet. Start your first workout."
+          />
         )}
 
         <View>
-          <Label>Routines</Label>
+          <SectionLabel>Routines</SectionLabel>
           {folders.length === 0 ? (
             <Muted className="mt-2">No routines yet.</Muted>
           ) : (
-            <View className="mt-2">
+            <View className="-mx-2 mt-2">
               {folders.map((folder, i) => {
                 const count = templateWorkouts.filter(
                   (w) => w.folderId === folder.id,
@@ -93,12 +99,12 @@ export default function LogScreen() {
                   <Pressable
                     key={folder.id}
                     onPress={() => router.push(`/folder/${folder.id}`)}
-                    className={`flex-row items-center justify-between py-3 ${
-                      i > 0 ? "border-t border-zinc-800/60" : ""
+                    className={`flex-row items-center justify-between rounded-lg px-2 py-3 ${
+                      i > 0 ? "border-t border-white/[0.06]" : ""
                     } active:bg-zinc-900`}
                   >
                     <View className="flex-1">
-                      <Text className="text-base font-bold text-zinc-50">
+                      <Text className="text-base font-semibold text-zinc-50">
                         {folder.name}
                       </Text>
                       <Muted className="mt-0.5 tabular-nums">
@@ -108,7 +114,7 @@ export default function LogScreen() {
                     <Ionicons
                       name="chevron-forward"
                       size={16}
-                      color="#3f3f46"
+                      color="#52525b"
                     />
                   </Pressable>
                 );
@@ -117,8 +123,8 @@ export default function LogScreen() {
           )}
           <Button
             title="All routines"
-            variant="secondary"
-            className="mt-3 w-full self-stretch"
+            variant="ghost"
+            className="mt-1 w-full self-stretch"
             onPress={() => router.push("/routines")}
           />
         </View>

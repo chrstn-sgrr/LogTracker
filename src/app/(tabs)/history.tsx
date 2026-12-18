@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { Card, Label, Muted } from "@/components/ui";
+import { EmptyState, Muted } from "@/components/ui";
 import { formatDateTime, formatWeight, sessionVolume } from "@/domain";
 import { useAppStore } from "@/store";
 
@@ -14,22 +14,22 @@ export default function HistoryScreen() {
     <View className="flex-1 bg-zinc-950">
       <ScrollView contentContainerClassName="p-4">
         {completed.length === 0 && (
-          <Card>
-            <Label>History</Label>
-            <Muted className="mt-1">No completed sessions yet.</Muted>
-          </Card>
+          <EmptyState
+            icon="time-outline"
+            message="No completed sessions yet. Finished workouts will appear here."
+          />
         )}
         {completed.map((session, i) => (
           <Pressable
             key={session.id}
             onPress={() => router.push(`/session/${session.id}`)}
             className={`mx-1 rounded-lg px-2 active:bg-zinc-900 ${
-              i > 0 ? "border-t border-zinc-800" : ""
+              i > 0 ? "border-t border-white/[0.06]" : ""
             }`}
           >
             <View className="flex-row items-center justify-between py-4">
               <View className="flex-1">
-                <Text className="text-base font-bold text-zinc-50">
+                <Text className="text-base font-semibold text-zinc-50">
                   {formatDateTime(session.endedAt ?? session.startedAt)}
                 </Text>
                 <Muted className="mt-0.5 tabular-nums">
@@ -37,7 +37,7 @@ export default function HistoryScreen() {
                   {formatWeight(sessionVolume(session, unit), unit)}
                 </Muted>
               </View>
-              <Ionicons name="chevron-forward" size={16} color="#3f3f46" />
+              <Ionicons name="chevron-forward" size={16} color="#52525b" />
             </View>
           </Pressable>
         ))}

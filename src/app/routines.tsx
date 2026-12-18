@@ -1,7 +1,8 @@
 import { router } from "expo-router";
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
-import { Button, Input, Label, Muted } from "@/components/ui";
+import { Ionicons } from "@expo/vector-icons";
+import { Button, EmptyState, Input, Title } from "@/components/ui";
 import { useAppStore } from "@/store";
 
 export default function RoutinesScreen() {
@@ -31,12 +32,15 @@ export default function RoutinesScreen() {
     <View className="flex-1 bg-zinc-950">
       <ScrollView contentContainerClassName="gap-3 p-4">
         <Button
-          title="CREATE NEW"
-          className="h-14 w-full self-stretch"
+          title="New routine"
+          className="w-full self-stretch"
           onPress={handleCreate}
         />
         {folders.length === 0 && (
-          <Muted>No routines yet. Create your first one above.</Muted>
+          <EmptyState
+            icon="folder-outline"
+            message="No routines yet. Create your first one above."
+          />
         )}
         {folders.map((folder) => {
           const dayCount = templateWorkouts.filter(
@@ -46,14 +50,17 @@ export default function RoutinesScreen() {
             <Pressable
               key={folder.id}
               onPress={() => router.push(`/folder/${folder.id}`)}
-              className="rounded-xl border border-zinc-800 bg-zinc-900 p-4 active:bg-zinc-800"
+              className="flex-row items-center justify-between rounded-2xl border border-line bg-surface p-4 active:bg-zinc-800"
             >
-              <Text className="text-base font-bold text-zinc-50">
-                {folder.name}
-              </Text>
-              <Muted className="mt-0.5 tabular-nums">
-                {dayCount} {dayCount === 1 ? "day" : "days"}
-              </Muted>
+              <View>
+                <Text className="text-base font-semibold text-zinc-50">
+                  {folder.name}
+                </Text>
+                <Text className="mt-0.5 text-sm text-zinc-400 tabular-nums">
+                  {dayCount} {dayCount === 1 ? "day" : "days"}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color="#52525b" />
             </Pressable>
           );
         })}
@@ -70,8 +77,8 @@ export default function RoutinesScreen() {
             className="absolute inset-0 bg-black/70"
             onPress={() => setCreateOpen(false)}
           />
-          <View className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
-            <Label>New routine</Label>
+          <View className="w-full max-w-sm rounded-2xl border border-line bg-surface p-5">
+            <Title>New routine</Title>
             <Input
               className="mt-3"
               value={name}

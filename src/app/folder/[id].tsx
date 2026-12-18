@@ -1,11 +1,11 @@
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import {
   Button,
-  Card,
   ConfirmDialog,
+  EmptyState,
+  IconButton,
   Input,
   Label,
   Muted,
@@ -74,59 +74,43 @@ export default function FolderScreen() {
             </Muted>
           </View>
           <View className="flex-row gap-2">
-            <Pressable
-              onPress={openRename}
-              className="h-10 w-10 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-950 active:bg-zinc-800"
-            >
-              <Ionicons name="pencil" size={16} color="#a1a1aa" />
-            </Pressable>
-            <Pressable
-              onPress={handleDelete}
-              className="h-10 w-10 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-950 active:bg-zinc-800"
-            >
-              <Ionicons name="trash-outline" size={16} color="#71717a" />
-            </Pressable>
+            <IconButton icon="pencil" size="sm" onPress={openRename} />
+            <IconButton icon="trash-outline" size="sm" onPress={handleDelete} />
           </View>
         </View>
 
         {workouts.length === 0 ? (
-          <Card>
-            <Label>Empty</Label>
-            <Muted className="mt-1">No days yet. Add one below.</Muted>
-          </Card>
+          <EmptyState icon="calendar-outline" message="No days yet. Add one below." />
         ) : (
           <View>
             {workouts.map((workout, i) => (
               <View
                 key={workout.id}
                 className={`flex-row items-center gap-2 py-4 ${
-                  i > 0 ? "border-t border-zinc-800/60" : ""
+                  i > 0 ? "border-t border-white/[0.06]" : ""
                 }`}
               >
                 <Pressable
                   onPress={() => router.push(`/template/${workout.id}`)}
                   className="flex-1 active:opacity-60"
                 >
-                  <Text className="text-base font-bold text-zinc-50">
+                  <Text className="text-base font-semibold text-zinc-50">
                     {workout.name}
                   </Text>
                   <Muted className="mt-0.5 tabular-nums">
-                    {workout.exercises.length} exercises
+                    {workout.exercises.length}{" "}
+                    {workout.exercises.length === 1 ? "exercise" : "exercises"}
                   </Muted>
                 </Pressable>
-                <Pressable
+                <Button
+                  title={activeSessionId ? "Continue" : "Start"}
+                  size="sm"
                   onPress={() =>
                     router.push(
                       `/workout/${activeSessionId ?? startSessionFromTemplate(workout.id)}`,
                     )
                   }
-                  className="rounded-lg bg-accent px-3 py-2 active:bg-lime-300"
-                >
-                  <Text className="text-sm font-bold text-zinc-950">
-                    {activeSessionId ? "Continue" : "Start"}
-                  </Text>
-                </Pressable>
-                <Ionicons name="chevron-forward" size={16} color="#3f3f46" />
+                />
               </View>
             ))}
           </View>
@@ -145,8 +129,8 @@ export default function FolderScreen() {
             className="absolute inset-0 bg-black/70"
             onPress={() => setRenameOpen(false)}
           />
-          <View className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
-            <Label>Rename routine</Label>
+          <View className="w-full max-w-sm rounded-2xl border border-line bg-surface p-5">
+            <Title>Rename routine</Title>
             <Input
               className="mt-3"
               value={renameValue}
@@ -184,8 +168,8 @@ export default function FolderScreen() {
             className="absolute inset-0 bg-black/70"
             onPress={() => setDayCreateOpen(false)}
           />
-          <View className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
-            <Label>New day</Label>
+          <View className="w-full max-w-sm rounded-2xl border border-line bg-surface p-5">
+            <Title>New day</Title>
             <Input
               className="mt-3"
               value={dayName}

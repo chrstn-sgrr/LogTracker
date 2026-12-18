@@ -37,7 +37,7 @@ function Sheet({
           className="absolute inset-0 bg-black/70"
           onPress={onClose}
         />
-        <View className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
+        <View className="w-full max-w-sm rounded-2xl border border-line bg-surface p-5">
           <View className="flex-row items-center justify-between">
             <Text className="text-lg font-bold tracking-tight text-zinc-50">
               {title}
@@ -87,7 +87,7 @@ function WeightSheet({
 
       <View className="mt-3 flex-row items-center gap-2">
         <TextInput
-          className="h-11 flex-1 rounded-lg border border-zinc-800 bg-zinc-950 px-3 text-base text-zinc-50 tabular-nums"
+          className="h-12 min-w-0 flex-1 rounded-xl border border-line bg-inset px-2.5 text-base text-zinc-50 tabular-nums"
           value={text}
           onChangeText={setText}
           onSubmitEditing={selectText}
@@ -98,7 +98,7 @@ function WeightSheet({
         />
         <Pressable
           onPress={selectText}
-          className="h-11 items-center justify-center rounded-lg bg-accent px-4 active:bg-lime-300"
+          className="h-12 items-center justify-center rounded-xl bg-accent px-5 active:bg-lime-300"
         >
           <Text className="text-sm font-bold text-zinc-950">Set</Text>
         </Pressable>
@@ -111,26 +111,30 @@ function PickerField({
   placeholder,
   value,
   onPress,
+  chevron = true,
 }: {
   placeholder: string;
   value: string;
   onPress: () => void;
+  chevron?: boolean;
 }) {
   const filled = value !== "";
   return (
     <Pressable
       onPress={onPress}
-      className="h-11 flex-1 flex-row items-center rounded-lg border border-zinc-800 bg-zinc-950 active:bg-zinc-800"
+      className="h-12 min-w-0 flex-1 flex-row items-center rounded-xl border border-line bg-inset active:bg-zinc-800"
     >
       <Text
-        className={`flex-1 px-3 text-base tabular-nums ${
+        className={`flex-1 px-2.5 text-base tabular-nums ${
           filled ? "font-semibold text-zinc-50" : "text-zinc-500"
         }`}
         numberOfLines={1}
       >
         {filled ? value : placeholder}
       </Text>
-      <Ionicons name="chevron-down" size={14} color="#52525b" style={{ marginRight: 10 }} />
+      {chevron && (
+        <Ionicons name="chevron-down" size={14} color="#52525b" style={{ marginRight: 8 }} />
+      )}
     </Pressable>
   );
 }
@@ -146,14 +150,18 @@ function RestSheet({
 }) {
   return (
     <Sheet title="Rest timer" onClose={onClose}>
-      <ScrollView className="mt-3 max-h-64" keyboardShouldPersistTaps="handled">
+      <ScrollView
+        className="mt-3 max-h-64"
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
         <View className="gap-1">
           {REST_OPTIONS.map((seconds) => (
             <Pressable
               key={seconds}
               onPress={() => onSelect(seconds)}
-              className={`flex-row items-center justify-between rounded-lg px-3 py-3 ${
-                seconds === value ? "bg-zinc-800" : "active:bg-zinc-800"
+              className={`flex-row items-center justify-between rounded-xl px-3 py-3 ${
+                seconds === value ? "bg-white/[0.08]" : "active:bg-zinc-800"
               }`}
             >
               <Text
@@ -207,7 +215,7 @@ function SetRow({
     return (
       <View className={`flex-row items-center justify-between py-3 ${rowBorder}`}>
         <View className="flex-row items-baseline gap-3">
-          <Text className="w-7 text-sm font-bold tabular-nums text-zinc-600">
+          <Text className="w-8 text-sm font-bold tabular-nums text-zinc-600">
             {index + 1}
           </Text>
           <Text className="text-base font-semibold tabular-nums text-zinc-100">
@@ -231,30 +239,19 @@ function SetRow({
 
   return (
     <>
-      <View className={`flex-row items-center gap-2 py-2 ${rowBorder}`}>
-        <Text className="w-7 text-center text-sm font-bold tabular-nums text-zinc-600">
+      <View className={`flex-row items-center gap-1.5 py-2 ${rowBorder}`}>
+        <Text className="w-8 text-center text-sm font-bold tabular-nums text-zinc-600">
           {index + 1}
         </Text>
-        {!isTemplate && (
-          <Pressable
-            onPress={() =>
-              prevSet && onChange?.({ weight: prevSet.weight, unit: prevSet.unit })
-            }
-            className="w-16 items-center active:opacity-60"
-          >
-            <Text className="text-sm text-zinc-500 tabular-nums" numberOfLines={1}>
-              {prevSet ? formatWeight(prevSet.weight, prevSet.unit) : "-"}
-            </Text>
-          </Pressable>
-        )}
         <PickerField
           placeholder="weight"
           value={set.weight > 0 ? formatWeight(set.weight, set.unit) : ""}
           onPress={() => setPicker("weight")}
+          chevron={false}
         />
         {!isTemplate && (
           <TextInput
-            className="h-11 flex-1 rounded-lg border border-zinc-800 bg-zinc-950 px-3 text-base text-zinc-50 tabular-nums"
+            className="h-12 min-w-0 flex-1 rounded-xl border border-line bg-inset px-2.5 text-base text-zinc-50 tabular-nums"
             value={set.reps > 0 ? String(set.reps) : ""}
             onChangeText={(text) => onChange?.({ reps: parseRepInput(text) })}
             placeholder="reps"
@@ -267,7 +264,7 @@ function SetRow({
         {!isTemplate && (
           <IconButton
             icon="checkmark"
-            size="md"
+            size="sm"
             active={set.done}
             onPress={() => onChange?.({ done: !set.done })}
           />
@@ -279,6 +276,17 @@ function SetRow({
           onPress={() => onRemove?.()}
         />
       </View>
+      {!isTemplate && prevSet && (
+        <Pressable
+          onPress={() => onChange?.({ weight: prevSet.weight, unit: prevSet.unit })}
+          className="mb-1 ml-9 flex-row items-baseline gap-1 active:opacity-60"
+        >
+          <Text className="text-xs text-zinc-500">Prev</Text>
+          <Text className="text-xs font-semibold text-zinc-300 tabular-nums">
+            {formatWeight(prevSet.weight, prevSet.unit)}
+          </Text>
+        </Pressable>
+      )}
 
       {picker === "weight" && (
         <WeightSheet
@@ -343,7 +351,7 @@ export function SessionExerciseCard({
   const rangeLabel =
     repMin > 0 && repMax > 0 ? `${repMin}-${repMax}` : repMin > 0 ? `${repMin}+` : `up to ${repMax}`;
   return (
-    <View className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
+    <View className="rounded-2xl border border-line bg-surface p-4">
       <View className="flex-row items-start justify-between">
         <View className="gap-0.5">
           {exercise && <Label>{exercise.muscleGroup}</Label>}
@@ -354,7 +362,7 @@ export function SessionExerciseCard({
             onPress={onRemoveExercise}
             className="-mr-1 -mt-1 px-2 py-1 active:opacity-60"
           >
-            <Text className="text-xs font-bold uppercase tracking-wide text-zinc-500">
+            <Text className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
               Remove
             </Text>
           </Pressable>
@@ -369,7 +377,7 @@ export function SessionExerciseCard({
         <View className="mt-3 flex-row items-center gap-2">
           <Label>Rep range</Label>
           <TextInput
-            className="h-10 w-16 rounded-lg border border-zinc-800 bg-zinc-950 px-2 text-center text-base text-zinc-50 tabular-nums"
+            className="h-12 w-16 rounded-xl border border-line bg-inset px-2 text-center text-base text-zinc-50 tabular-nums"
             value={repMin > 0 ? String(repMin) : ""}
             onChangeText={(text) =>
               onChangeMeta({ targetRepMin: parseRepInput(text) })
@@ -381,7 +389,7 @@ export function SessionExerciseCard({
           />
           <Text className="text-zinc-500">-</Text>
           <TextInput
-            className="h-10 w-16 rounded-lg border border-zinc-800 bg-zinc-950 px-2 text-center text-base text-zinc-50 tabular-nums"
+            className="h-12 w-16 rounded-xl border border-line bg-inset px-2 text-center text-base text-zinc-50 tabular-nums"
             value={repMax > 0 ? String(repMax) : ""}
             onChangeText={(text) =>
               onChangeMeta({ targetRepMax: parseRepInput(text) })
@@ -408,7 +416,7 @@ export function SessionExerciseCard({
       )}
 
       {!editable && prevPerformance && (
-        <View className="mt-3 rounded-lg bg-zinc-950 p-3">
+        <View className="mt-3 rounded-xl border border-line bg-inset p-3">
           <Label>Last time</Label>
           <Text className="mt-1.5 text-sm font-semibold text-zinc-400 tabular-nums">
             {prevPerformance.sets
@@ -420,13 +428,12 @@ export function SessionExerciseCard({
 
       <View className="mt-3">
         {editable && (
-          <View className="flex-row items-center gap-2 pb-1">
-            <Label className="w-7 text-center">Set</Label>
-            {!isTemplate && <Label className="w-16 text-center">Prev</Label>}
+          <View className="flex-row items-center gap-1.5 pb-1">
+            <Label className="w-8 text-center">Set</Label>
             <Label className="flex-1">Weight</Label>
             {!isTemplate && <Label className="flex-1">Reps</Label>}
-            {!isTemplate && <View className="w-11" />}
-            <View className="w-9" />
+            {!isTemplate && <View className="w-10" />}
+            <View className="w-10" />
           </View>
         )}
         {entry.sets.map((set, i) => (
@@ -450,10 +457,10 @@ export function SessionExerciseCard({
       </View>
 
       {editable && onChangeMeta && (
-        <View className="mt-3">
+        <View className="mt-3 border-t border-line pt-3">
           <Label>Notes</Label>
           <TextInput
-            className="mt-1.5 min-h-16 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-base text-zinc-50"
+            className="mt-1.5 min-h-16 rounded-xl border border-line bg-inset px-3 py-2 text-base text-zinc-50"
             value={entry.notes ?? ""}
             onChangeText={(text) => onChangeMeta({ notes: text })}
             placeholder="Notes for this exercise"
@@ -467,7 +474,7 @@ export function SessionExerciseCard({
         <View className="mt-3">
           <Label>Machine brand</Label>
           <TextInput
-            className="mt-1.5 h-11 rounded-lg border border-zinc-800 bg-zinc-950 px-3 text-base text-zinc-50"
+            className="mt-1.5 h-12 rounded-xl border border-line bg-inset px-3 text-base text-zinc-50"
             value={brand}
             onChangeText={(text) => onChangeMeta({ machineBrand: text })}
             placeholder="e.g. Life Fitness"
@@ -486,10 +493,10 @@ export function SessionExerciseCard({
       {editable && onAddSet && (
         <Pressable
           onPress={onAddSet}
-          className="mt-3 flex-row items-center justify-center gap-2 rounded-lg border border-dashed border-zinc-700 py-3 active:bg-zinc-800"
+          className="mt-3 h-12 flex-row items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-700 active:bg-zinc-800"
         >
           <Ionicons name="add" size={16} color="#a3e635" />
-          <Text className="text-sm font-bold text-accent">Add set</Text>
+          <Text className="text-sm font-semibold text-accent">Add set</Text>
         </Pressable>
       )}
 

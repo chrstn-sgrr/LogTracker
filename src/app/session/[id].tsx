@@ -30,7 +30,7 @@ export default function SessionDetailScreen() {
     <View className="flex-1 bg-zinc-950">
       <ScrollView contentContainerClassName="gap-4 p-4">
         <Card>
-          <Title>
+          <Title className="text-xl">
             {formatDateTime(session.endedAt ?? session.startedAt)}
           </Title>
           <Muted className="mt-1 tabular-nums">

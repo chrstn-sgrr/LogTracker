@@ -1,7 +1,7 @@
 import { ScrollView, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Button, Card, ConfirmDialog, Input, Label, Muted } from "@/components/ui";
+import { Button, ConfirmDialog, EmptyState, Input, Label, Muted } from "@/components/ui";
 import { SessionExerciseCard } from "@/components/session-exercise-card";
 import type { SessionExercise } from "@/types";
 import { useAppStore } from "@/store";
@@ -62,12 +62,10 @@ export default function TemplateScreen() {
         </View>
 
         {template.exercises.length === 0 && (
-          <Card>
-            <Label>Empty</Label>
-            <Muted className="mt-1">
-              Add exercises to build this day.
-            </Muted>
-          </Card>
+          <EmptyState
+            icon="barbell-outline"
+            message="Add exercises to build this day."
+          />
         )}
 
         {template.exercises.map((entry) => {
@@ -139,7 +137,7 @@ export default function TemplateScreen() {
           }
         />
 
-        <View className="gap-2">
+        <View className="gap-3">
           <Button
             title="Add to routine"
             className="w-full self-stretch"
@@ -147,7 +145,7 @@ export default function TemplateScreen() {
           />
           <Button
             title="Delete day"
-            variant="secondary"
+            variant="destructive"
             className="w-full self-stretch"
             onPress={handleDelete}
           />
