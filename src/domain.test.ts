@@ -6,10 +6,20 @@ import {
   formatRestDuration,
   formatWeight,
   lastPerformanceFor,
+  groupExercises,
+  matchingPrevSet,
   normalizeBrand,
   sessionVolume,
+  setHighlights,
 } from "./domain";
-import type { Session, SessionExercise, Unit } from "./types";
+import type {
+  Exercise,
+  MuscleGroup,
+  Session,
+  SessionExercise,
+  SetEntry,
+  Unit,
+} from "./types";
 
 function session(startedAt: number, entries: SessionExercise[]): Session {
   return { id: `s${startedAt}`, startedAt, endedAt: null, exercises: entries };
@@ -96,6 +106,12 @@ describe("sessionVolume", () => {
     expect(sessionVolume(s, "lb")).toBe(100 * 5 + 80 * 3);
   });
 
+  it("ignores warmup sets", () => {
+    const s = session(1, [entry("x", [[100, 5, true], [50, 10, true]])]);
+    s.exercises[0].sets[1].warmup = true;
+    expect(sessionVolume(s, "lb")).toBe(500);
+  });
+
   it("converts sets entered in another unit", () => {
     const s = session(1, [entry("x", [[100, 5, true, "kg"]])]);
     expect(sessionVolume(s, "lb")).toBeCloseTo(
@@ -147,6 +163,160 @@ describe("chartPoints", () => {
     expect(points[0].y).toBeLessThanOrEqual(92);
     expect(points[0].x).toBeGreaterThanOrEqual(6);
     expect(points[2].x).toBeLessThanOrEqual(94);
+  });
+});
+
+describe("setHighlights", () => {
+  const set = (weight: number, reps: number, unit: Unit = "lb") => ({
+    weight,
+    unit,
+    reps,
+  });
+
+  it("highlights reps on rep progression with the same weight", () => {
+    expect(setHighlights(set(225, 7), set(225, 5))).toEqual({
+      weight: null,
+      reps: "purple",
+    });
+    expect(setHighlights(set(225, 6), set(225, 5))).toEqual({
+      weight: null,
+      reps: "green",
+    });
+  });
+
+  it("highlights weight when weight drives the progression", () => {
+    expect(setHighlights(set(300, 5), set(225, 5))).toEqual({
+      weight: "green",
+      reps: null,
+    });
+    expect(setHighlights(set(300, 5), set(200, 6))).toEqual({
+      weight: "green",
+      reps: null,
+    });
+  });
+
+  it("highlights both boxes when trading weight for reps progresses", () => {
+    expect(setHighlights(set(350, 8), set(500, 3))).toEqual({
+      weight: "purple",
+      reps: "purple",
+    });
+    expect(setHighlights(set(350, 6), set(500, 3))).toEqual({
+      weight: "green",
+      reps: "green",
+    });
+  });
+
+  it("highlights changed boxes yellow without progression", () => {
+    expect(setHighlights(set(350, 5), set(500, 3))).toEqual({
+      weight: "yellow",
+      reps: "yellow",
+    });
+    expect(setHighlights(set(230, 5), set(225, 5))).toEqual({
+      weight: "yellow",
+      reps: null,
+    });
+    expect(setHighlights(set(225, 4), set(225, 5))).toEqual({
+      weight: null,
+      reps: "yellow",
+    });
+    expect(setHighlights(set(225, 5), set(225, 5))).toEqual({
+      weight: "yellow",
+      reps: "yellow",
+    });
+  });
+
+  it("converts units before comparing", () => {
+    const prev = set(100, 5, "kg");
+    const curr = set(convertWeight(110, "kg", "lb"), 6, "lb");
+    expect(setHighlights(curr, prev)).toEqual({
+      weight: "green",
+      reps: "green",
+    });
+  });
+
+  it("returns no highlights when a set is not comparable", () => {
+    const none = { weight: null, reps: null };
+    expect(setHighlights(set(0, 5), set(100, 5))).toEqual(none);
+    expect(setHighlights(set(100, 0), set(100, 5))).toEqual(none);
+    expect(setHighlights(set(100, 5), set(100, 0))).toEqual(none);
+    expect(
+      setHighlights({ ...set(225, 6), warmup: true }, set(225, 5)),
+    ).toEqual(none);
+    expect(
+      setHighlights(set(225, 6), { ...set(225, 5), warmup: true }),
+    ).toEqual(none);
+  });
+});
+
+describe("matchingPrevSet", () => {
+  const set = (id: string, warmup = false): SetEntry => ({
+    id,
+    weight: 100,
+    unit: "lb",
+    reps: 5,
+    done: true,
+    warmup,
+  });
+
+  it("pairs sets by kind and order", () => {
+    const current = [set("c1", true), set("c2"), set("c3")];
+    const previous = [set("p1", true), set("p2", true), set("p3"), set("p4")];
+    expect(matchingPrevSet(current, 0, previous)?.id).toBe("p1");
+    expect(matchingPrevSet(current, 1, previous)?.id).toBe("p3");
+    expect(matchingPrevSet(current, 2, previous)?.id).toBe("p4");
+  });
+
+  it("returns null without a matching set", () => {
+    expect(matchingPrevSet([set("c1", true)], 0, [set("p1")])).toBeNull();
+    expect(matchingPrevSet([set("c1")], 0, undefined)).toBeNull();
+  });
+});
+
+describe("groupExercises", () => {
+  const ex = (
+    name: string,
+    muscleGroup: MuscleGroup,
+    equipment?: string,
+    isMachine = false,
+  ): Exercise => ({
+    id: name,
+    name,
+    muscleGroup,
+    isCustom: equipment === undefined,
+    isMachine,
+    equipment,
+    createdAt: 0,
+  });
+
+  const exercises = [
+    ex("Bench Press", "chest", "Barbell"),
+    ex("Pec Deck", "chest", "Machine"),
+    ex("Dumbbell Fly", "chest", "Dumbbell"),
+    ex("Push-up", "chest", "Bodyweight"),
+    ex("My Machine", "chest", undefined, true),
+    ex("Bicep Curl", "arms", "Dumbbell"),
+  ];
+
+  it("groups by muscle group, then equipment order", () => {
+    const groups = groupExercises(exercises, "");
+    expect(groups.map((g) => g.muscleGroup)).toEqual(["chest", "arms"]);
+    expect(groups[0].equipmentGroups.map((g) => g.equipment)).toEqual([
+      "Dumbbell",
+      "Machine",
+      "Bodyweight",
+      "Barbell",
+    ]);
+    expect(groups[0].equipmentGroups[1].exercises.map((e) => e.name)).toEqual([
+      "My Machine",
+      "Pec Deck",
+    ]);
+  });
+
+  it("filters by name and drops empty groups", () => {
+    const groups = groupExercises(exercises, "curl");
+    expect(groups).toHaveLength(1);
+    expect(groups[0].muscleGroup).toBe("arms");
+    expect(groups[0].equipmentGroups[0].exercises[0].name).toBe("Bicep Curl");
   });
 });
 

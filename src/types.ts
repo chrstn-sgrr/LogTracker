@@ -26,6 +26,8 @@ export interface SetEntry {
   unit: Unit;
   reps: number;
   done: boolean;
+  /** Warmup sets are excluded from volume and progression colors. */
+  warmup?: boolean;
 }
 
 export interface SessionExercise {
@@ -67,6 +69,7 @@ export interface TemplateSet {
   id: string;
   weight: number;
   unit: Unit;
+  warmup?: boolean;
 }
 
 export interface TemplateExercise {

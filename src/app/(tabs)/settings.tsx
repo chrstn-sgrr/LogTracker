@@ -9,6 +9,7 @@ import { MUSCLE_GROUPS } from "@/types";
 import type { Unit } from "@/types";
 
 const UNITS: Unit[] = ["lb", "kg"];
+const CORNERS = ["Sharp", "Rounded"] as const;
 
 const MONTHS = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -67,6 +68,8 @@ export default function SettingsScreen() {
   const setUnit = useAppStore((s) => s.setUnit);
   const accentId = useAppStore((s) => s.accentId);
   const setAccent = useAppStore((s) => s.setAccent);
+  const roundedCorners = useAppStore((s) => s.roundedCorners);
+  const setRoundedCorners = useAppStore((s) => s.setRoundedCorners);
   const bodyweightEntries = useAppStore((s) => s.bodyweightEntries);
   const logBodyweight = useAppStore((s) => s.logBodyweight);
   const [draftWeight, setDraftWeight] = useState("");
@@ -115,6 +118,17 @@ export default function SettingsScreen() {
           <Text className="mt-2 text-sm text-zinc-300">
             {getAccentPreset(accentId).name}
           </Text>
+        </Card>
+
+        <Card>
+          <Title>Corners</Title>
+          <Muted className="mt-1">Applies across the app instantly.</Muted>
+          <Segmented
+            options={CORNERS}
+            value={roundedCorners ? "Rounded" : "Sharp"}
+            onChange={(value) => setRoundedCorners(value === "Rounded")}
+            className="mt-3"
+          />
         </Card>
 
         <Card>

@@ -10,6 +10,12 @@ module.exports = {
         inset: "#09090b",
         line: "rgba(255,255,255,0.08)",
       },
+      borderRadius: {
+        lg: "var(--radius-lg)",
+        xl: "var(--radius-xl)",
+        "2xl": "var(--radius-2xl)",
+        full: "var(--radius-full)",
+      },
     },
   },
   plugins: [

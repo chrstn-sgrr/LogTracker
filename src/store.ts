@@ -29,6 +29,7 @@ interface AppState {
   activeSessionId: string | null;
   unit: Unit;
   accentId: string;
+  roundedCorners: boolean;
   bodyweightEntries: BodyweightEntry[];
   folders: Folder[];
   templateWorkouts: TemplateWorkout[];
@@ -41,12 +42,12 @@ interface AppState {
   startSession: (startedAt?: number) => string;
   addExerciseToSession: (sessionId: string, exerciseId: string) => void;
   removeExerciseFromSession: (sessionId: string, sessionExerciseId: string) => void;
-  addSet: (sessionId: string, sessionExerciseId: string) => void;
+  addSet: (sessionId: string, sessionExerciseId: string, warmup?: boolean) => void;
   updateSet: (
     sessionId: string,
     sessionExerciseId: string,
     setId: string,
-    patch: Partial<Pick<SetEntry, "weight" | "unit" | "reps" | "done">>,
+    patch: Partial<Pick<SetEntry, "weight" | "unit" | "reps" | "done" | "warmup">>,
   ) => void;
   removeSet: (sessionId: string, sessionExerciseId: string, setId: string) => void;
   updateSessionExercise: (
@@ -60,6 +61,7 @@ interface AppState {
   discardSession: (sessionId: string) => void;
   setUnit: (unit: Unit) => void;
   setAccent: (id: string) => void;
+  setRoundedCorners: (rounded: boolean) => void;
   logBodyweight: (weight: number, unit: Unit) => void;
 
   addFolder: (name: string) => string;
@@ -70,12 +72,16 @@ interface AppState {
   deleteTemplateWorkout: (id: string) => void;
   addExerciseToTemplate: (templateId: string, exerciseId: string) => void;
   removeExerciseFromTemplate: (templateId: string, templateExerciseId: string) => void;
-  addSetToTemplate: (templateId: string, templateExerciseId: string) => void;
+  addSetToTemplate: (
+    templateId: string,
+    templateExerciseId: string,
+    warmup?: boolean,
+  ) => void;
   updateTemplateSet: (
     templateId: string,
     templateExerciseId: string,
     setId: string,
-    patch: Partial<Pick<TemplateSet, "weight" | "unit">>,
+    patch: Partial<Pick<TemplateSet, "weight" | "unit" | "warmup">>,
   ) => void;
   updateTemplateExercise: (
     templateId: string,
@@ -101,6 +107,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   activeSessionId: null,
   unit: "lb",
   accentId: DEFAULT_ACCENT_ID,
+  roundedCorners: false,
   bodyweightEntries: [],
   folders: [],
   templateWorkouts: [],
@@ -164,7 +171,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       ),
     })),
 
-  addSet: (sessionId, sessionExerciseId) =>
+  addSet: (sessionId, sessionExerciseId, warmup) =>
     set((state) => ({
       sessions: state.sessions.map((session) =>
         session.id === sessionId
@@ -182,6 +189,7 @@ export const useAppStore = create<AppState>((set, get) => ({
                           unit: state.unit,
                           reps: 0,
                           done: false,
+                          warmup: warmup ?? false,
                         },
                       ],
                     }
@@ -270,6 +278,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (getAccentPreset(id).id !== id) return;
     set({ accentId: id });
   },
+
+  setRoundedCorners: (rounded) => set({ roundedCorners: rounded }),
 
   logBodyweight: (weight, unit) => {
     if (!Number.isFinite(weight) || weight <= 0) return;
@@ -373,7 +383,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       ),
     })),
 
-  addSetToTemplate: (templateId, templateExerciseId) =>
+  addSetToTemplate: (templateId, templateExerciseId, warmup) =>
     set((state) => ({
       templateWorkouts: state.templateWorkouts.map((w) =>
         w.id === templateId
@@ -389,6 +399,7 @@ export const useAppStore = create<AppState>((set, get) => ({
                           id: uid(),
                           weight: 0,
                           unit: state.unit,
+                          warmup: warmup ?? false,
                         },
                       ],
                     }
@@ -476,6 +487,7 @@ export const useAppStore = create<AppState>((set, get) => ({
             unit: s.unit,
             reps: 0,
             done: false,
+            warmup: s.warmup ?? false,
           })),
         })) ?? [],
     };

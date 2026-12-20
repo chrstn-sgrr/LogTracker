@@ -55,6 +55,36 @@ describe("preset workouts", () => {
     });
   });
 
+  it("carries warmup sets from a template into a session", () => {
+    const store = useAppStore.getState();
+    store.addCustomExercise("Bench Press", "chest");
+    const exerciseId = useAppStore.getState().exercises[0].id;
+
+    const folderId = store.addFolder("Push");
+    const workoutId = store.addTemplateWorkout(folderId, "Day 1");
+    store.addExerciseToTemplate(workoutId, exerciseId);
+    const templateExerciseId = useAppStore
+      .getState()
+      .templateWorkouts.find((w) => w.id === workoutId)!.exercises[0].id;
+    store.addSetToTemplate(workoutId, templateExerciseId, true);
+    const sets = useAppStore
+      .getState()
+      .templateWorkouts.find((w) => w.id === workoutId)!.exercises[0].sets;
+    expect(sets.map((s) => Boolean(s.warmup))).toEqual([false, true]);
+
+    store.updateTemplateSet(workoutId, templateExerciseId, sets[0].id, {
+      warmup: true,
+    });
+    const sessionId = store.startSessionFromTemplate(workoutId);
+    const session = useAppStore
+      .getState()
+      .sessions.find((s) => s.id === sessionId)!;
+    expect(session.exercises[0].sets.map((s) => Boolean(s.warmup))).toEqual([
+      true,
+      true,
+    ]);
+  });
+
   it("snapshots brand, notes, and rep range from template into the session", () => {
     const store = useAppStore.getState();
     store.addCustomExercise("Pec Deck Machine", "chest", true);
@@ -112,6 +142,16 @@ describe("accent color", () => {
     expect(useAppStore.getState().accentId).toBe("violet");
     store.setAccent("bogus");
     expect(useAppStore.getState().accentId).toBe("violet");
+  });
+});
+
+describe("corners", () => {
+  it("defaults to sharp and toggles", () => {
+    expect(useAppStore.getState().roundedCorners).toBe(false);
+    useAppStore.getState().setRoundedCorners(true);
+    expect(useAppStore.getState().roundedCorners).toBe(true);
+    useAppStore.getState().setRoundedCorners(false);
+    expect(useAppStore.getState().roundedCorners).toBe(false);
   });
 });
 

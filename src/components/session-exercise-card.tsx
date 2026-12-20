@@ -3,11 +3,14 @@ import type { ReactNode } from "react";
 import { Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { Exercise, SessionExercise, SetEntry, Unit } from "@/types";
+import type { SetHighlights, SetProgress } from "@/domain";
 import {
   DEFAULT_REST_SECONDS,
   REST_OPTIONS,
   formatRestDuration,
   formatWeight,
+  matchingPrevSet,
+  setHighlights,
 } from "@/domain";
 import { IconButton, Label, Muted, Segmented, Title } from "@/components/ui";
 import { useAppStore } from "@/store";
@@ -109,22 +112,37 @@ function WeightSheet({
   );
 }
 
+function toneFace(tone: SetProgress | null): string {
+  return tone === "yellow"
+    ? "border-amber-400 bg-amber-400/20"
+    : tone === "green"
+      ? "border-green-400 bg-green-400/20"
+      : tone === "purple"
+        ? "border-violet-500 bg-violet-600/40"
+        : "border-line bg-inset";
+}
+
 function PickerField({
   placeholder,
   value,
   onPress,
   chevron = true,
+  tone = null,
 }: {
   placeholder: string;
   value: string;
   onPress: () => void;
   chevron?: boolean;
+  tone?: SetProgress | null;
 }) {
   const filled = value !== "";
+  const face = `${toneFace(tone)} ${
+    tone ? "active:opacity-80" : "active:bg-zinc-800"
+  }`;
   return (
     <Pressable
       onPress={onPress}
-      className="h-12 min-w-0 flex-1 flex-row items-center rounded-xl border border-line bg-inset active:bg-zinc-800"
+      className={`h-12 min-w-0 flex-1 flex-row items-center rounded-xl border ${face}`}
     >
       <Text
         className={`flex-1 px-2.5 text-base tabular-nums ${
@@ -204,7 +222,7 @@ function SetRow({
   pickerUnit?: Unit;
   prevSet?: SetEntry | null;
   onChange?: (
-    patch: Partial<Pick<SetEntry, "weight" | "unit" | "reps" | "done">>,
+    patch: Partial<Pick<SetEntry, "weight" | "unit" | "reps" | "done" | "warmup">>,
   ) => void;
   onRemove?: () => void;
 }) {
@@ -213,13 +231,21 @@ function SetRow({
   const [picker, setPicker] = useState<"weight" | null>(null);
 
   const rowBorder = index > 0 ? "border-t border-zinc-800/60" : "";
+  const highlights: SetHighlights =
+    !isTemplate && prevSet
+      ? setHighlights(set, prevSet)
+      : { weight: null, reps: null };
 
   if (!editable) {
     return (
       <View className={`flex-row items-center justify-between py-3 ${rowBorder}`}>
         <View className="flex-row items-baseline gap-3">
-          <Text className="w-8 text-sm font-bold tabular-nums text-zinc-600">
-            {index + 1}
+          <Text
+            className={`w-8 text-sm font-bold tabular-nums ${
+              set.warmup ? "text-sky-400" : "text-zinc-600"
+            }`}
+          >
+            {set.warmup ? "W" : index + 1}
           </Text>
           <Text className="text-base font-semibold tabular-nums text-zinc-100">
             {formatWeight(set.weight, set.unit)}
@@ -243,18 +269,34 @@ function SetRow({
   return (
     <>
       <View className={`flex-row items-center gap-1.5 py-2 ${rowBorder}`}>
-        <Text className="w-8 text-center text-sm font-bold tabular-nums text-zinc-600">
-          {index + 1}
-        </Text>
+        <Pressable
+          onPress={() => onChange?.({ warmup: !set.warmup })}
+          accessibilityRole="button"
+          accessibilityLabel={
+            set.warmup ? "Mark as working set" : "Mark as warmup set"
+          }
+          className={`h-12 w-8 items-center justify-center rounded-lg active:bg-zinc-800 ${
+            set.warmup ? "bg-sky-400/15" : ""
+          }`}
+        >
+          <Text
+            className={`text-sm font-bold tabular-nums ${
+              set.warmup ? "text-sky-400" : "text-zinc-600"
+            }`}
+          >
+            {set.warmup ? "W" : index + 1}
+          </Text>
+        </Pressable>
         <PickerField
           placeholder="weight"
           value={set.weight > 0 ? formatWeight(set.weight, set.unit) : ""}
           onPress={() => setPicker("weight")}
           chevron={false}
+          tone={highlights.weight}
         />
         {!isTemplate && (
           <TextInput
-            className="h-12 min-w-0 flex-1 rounded-xl border border-line bg-inset px-2.5 text-base text-zinc-50 tabular-nums"
+            className={`h-12 min-w-0 flex-1 rounded-xl border px-2.5 text-base text-zinc-50 tabular-nums ${toneFace(highlights.reps)}`}
             value={set.reps > 0 ? String(set.reps) : ""}
             onChangeText={(text) => onChange?.({ reps: parseRepInput(text) })}
             placeholder="reps"
@@ -281,12 +323,18 @@ function SetRow({
       </View>
       {!isTemplate && prevSet && (
         <Pressable
-          onPress={() => onChange?.({ weight: prevSet.weight, unit: prevSet.unit })}
+          onPress={() =>
+            onChange?.({
+              weight: prevSet.weight,
+              unit: prevSet.unit,
+              reps: prevSet.reps,
+            })
+          }
           className="mb-1 ml-9 flex-row items-baseline gap-1 active:opacity-60"
         >
           <Text className="text-xs text-zinc-500">Prev</Text>
           <Text className="text-xs font-semibold text-zinc-300 tabular-nums">
-            {formatWeight(prevSet.weight, prevSet.unit)}
+            {formatWeight(prevSet.weight, prevSet.unit)} × {prevSet.reps}
           </Text>
         </Pressable>
       )}
@@ -334,11 +382,11 @@ export function SessionExerciseCard({
   pickerUnit?: Unit;
   onChangeSet?: (
     setId: string,
-    patch: Partial<Pick<SetEntry, "weight" | "unit" | "reps" | "done">>,
+    patch: Partial<Pick<SetEntry, "weight" | "unit" | "reps" | "done" | "warmup">>,
   ) => void;
   onChangeMeta?: (patch: ExerciseMetaPatch) => void;
   onRemoveSet?: (setId: string) => void;
-  onAddSet?: () => void;
+  onAddSet?: (warmup?: boolean) => void;
   onRemoveExercise?: () => void;
 }) {
   const isTemplate = hideDone;
@@ -448,7 +496,11 @@ export function SessionExerciseCard({
             editable={editable}
             hideDone={hideDone}
             pickerUnit={pickerUnit}
-            prevSet={!isTemplate ? (prevPerformance?.sets[i] ?? null) : null}
+            prevSet={
+              !isTemplate
+                ? matchingPrevSet(entry.sets, i, prevPerformance?.sets)
+                : null
+            }
             onChange={editable ? (patch) => onChangeSet?.(set.id, patch) : undefined}
             onRemove={
               editable && onRemoveSet ? () => onRemoveSet(set.id) : undefined
@@ -495,13 +547,22 @@ export function SessionExerciseCard({
       )}
 
       {editable && onAddSet && (
-        <Pressable
-          onPress={onAddSet}
-          className="mt-3 h-12 flex-row items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-700 active:bg-zinc-800"
-        >
-          <Ionicons name="add" size={16} color={accentHex} />
-          <Text className="text-sm font-semibold text-accent">Add set</Text>
-        </Pressable>
+        <View className="mt-3 flex-row gap-2">
+          <Pressable
+            onPress={() => onAddSet()}
+            className="h-12 flex-1 flex-row items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-700 active:bg-zinc-800"
+          >
+            <Ionicons name="add" size={16} color={accentHex} />
+            <Text className="text-sm font-semibold text-accent">Add set</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => onAddSet(true)}
+            className="h-12 flex-1 flex-row items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-700 active:bg-zinc-800"
+          >
+            <Ionicons name="add" size={16} color={accentHex} />
+            <Text className="text-sm font-semibold text-accent">Add warmup</Text>
+          </Pressable>
+        </View>
       )}
 
       {!editable && prevPerformance === null && (

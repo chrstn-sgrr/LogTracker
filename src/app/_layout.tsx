@@ -10,10 +10,27 @@ import { getAccentPreset } from "@/theme";
 export default function RootLayout() {
   const accentId = useAppStore((s) => s.accentId);
   const accent = getAccentPreset(accentId);
+  const roundedCorners = useAppStore((s) => s.roundedCorners);
+  const radius = roundedCorners
+    ? {
+        "--radius-lg": "8px",
+        "--radius-xl": "12px",
+        "--radius-2xl": "16px",
+        "--radius-full": "9999px",
+      }
+    : {
+        "--radius-lg": "0px",
+        "--radius-xl": "0px",
+        "--radius-2xl": "0px",
+        "--radius-full": "0px",
+      };
 
   return (
     <View
-      style={[{ flex: 1 }, vars({ "--accent-rgb": accent.rgb })]}
+      style={[
+        { flex: 1 },
+        vars({ "--accent-rgb": accent.rgb, ...radius }),
+      ]}
       className="bg-inset"
     >
       <StatusBar style="light" />

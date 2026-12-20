@@ -138,7 +138,7 @@ export default function WorkoutScreen() {
               updateSessionExercise(session.id, entry.id, patch)
             }
             onRemoveSet={(setId) => removeSet(session.id, entry.id, setId)}
-            onAddSet={() => addSet(session.id, entry.id)}
+            onAddSet={(warmup) => addSet(session.id, entry.id, warmup)}
             onRemoveExercise={() =>
               removeExerciseFromSession(session.id, entry.id)
             }
