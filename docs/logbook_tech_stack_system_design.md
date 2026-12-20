@@ -1,32 +1,32 @@
-# Logbook — Tech Stack and System Design
+# LogTracker — Tech Stack and System Design
 
-> **Project name:** Logbook *(working title; subject to change)*  
-> **Document type:** Combined Tech Stack and System Design  
-> **Status:** Draft 1.0  
-> **Purpose:** Define the initial technical direction for the Logbook MVP and provide enough context for implementation by a developer or coding agent.
+> **Project name:** LogTracker
+> **Document type:** Combined Tech Stack and System Design
+> **Status:** Draft 1.1 — workout-only scope
+> **Purpose:** Define the technical direction for the LogTracker workout tracker and describe the implementation that currently exists so a developer or coding agent can work on it safely.
 
 ---
 
 # 1. System Overview
 
-Logbook is a cross-platform mobile fitness application focused on fast, simple, and reliable workout and nutrition logging.
+LogTracker is a cross-platform mobile fitness application focused on fast, simple, and reliable workout logging.
 
-The MVP will include:
+The current product scope covers:
 
-- Workout logging
-- Workout routines
-- Exercise tracking
-- Custom exercises
-- Nutrition logging
-- Calorie and macronutrient tracking
-- Barcode scanning
-- Custom food creation
-- Body-weight tracking
+- Workout logging: sessions, exercises, sets, weight, repetitions, and completion
+- Workout routines: folders of day templates that can start a workout session
+- Exercise tracking with a seeded library of 250 exercises and user-created custom exercises
+- Per-exercise configuration: machine brand, notes, rep-range target, rest time, and auto warmups
+- Set types: working, warmup, drop set, AMRAP, failure, and back off
+- Previous-performance comparison with yellow, green, and purple set highlights
+- Readiness check-in with rule-based progression and reduction recommendations
+- Bodyweight logging with a trend chart
 - Basic progress history
+- Settings: units (lb/kg), accent color, corner style, and the warmup scheme
 
-The MVP will **not** include AI coaching, smart progression, recovery suggestions, or other premium intelligence features.
+Nutrition tracking — including food logging, calorie and macronutrient tracking, barcode scanning, and custom food creation — is **out of scope for LogTracker for now**.
 
-The system should be designed so those features can be added later without requiring a complete architectural rewrite.
+The MVP does not include AI coaching, or cloud accounts and synchronization. The architecture should remain able to add local persistence and, later, optional synchronization or more advanced intelligence without requiring a complete rewrite.
 
 ---
 
@@ -35,8 +35,9 @@ The system should be designed so those features can be added later without requi
 The system must prioritize:
 
 1. **Offline-first logging**
-   - Users must be able to log workouts and food without internet access.
+   - Users must be able to log workouts without internet access.
    - Poor gym reception must not block normal app usage.
+   - All current app state lives on the device.
 
 2. **Fast interactions**
    - Common actions should update immediately.
@@ -44,599 +45,290 @@ The system must prioritize:
 
 3. **Cross-platform support**
    - Android and iOS should share one primary codebase.
+   - The app also exports as a static web build.
    - Platform-specific behavior should be used only where it improves usability.
 
 4. **Simple maintenance**
    - The architecture should remain manageable for a solo developer.
    - Avoid unnecessary abstraction and enterprise-style complexity.
 
-5. **Reliable synchronization**
-   - Local data should sync with the cloud when connectivity is available.
-   - Failed sync operations should retry safely.
+5. **Reliable local data**
+   - The current version is in-memory only; data resets when the app reloads.
+   - Local persistence is the first planned architectural addition.
 
 6. **Future extensibility**
-   - Premium smart features should be addable later.
-   - Workout feedback, subjective exercise notes, and progression data should be supported by the data model even if not fully exposed in the MVP.
+   - The data model should continue to support workout feedback, subjective notes, and progression data.
+   - Rule-based progression suggestions already exist and should be able to evolve without changing the core logging model.
 
 ---
 
-# 3. Recommended Tech Stack
+# 3. Tech Stack
 
-## 3.1 Mobile Application
+## 3.1 Current Application Stack
 
 | Area | Technology | Purpose |
 |---|---|---|
-| Framework | React Native | Build Android and iOS applications from one codebase |
-| Tooling | Expo | Native APIs, development builds, cloud builds, and deployment workflow |
-| Language | TypeScript | Type-safe application development |
-| Navigation | Expo Router | File-based mobile navigation |
-| UI | React Native components with a custom design system | Shared visual identity across Android and iOS |
-| Local state | Zustand | Lightweight global UI and temporary session state |
-| Server state | TanStack Query | Remote fetching, caching, mutations, and synchronization status |
-| Local database | Expo SQLite | Offline-first persistence |
-| Forms | React Hook Form | Form handling and validation |
-| Validation | Zod | Runtime schema validation |
-| Secure storage | Expo SecureStore | Secure token and sensitive preference storage |
-| Barcode scanning | Expo Camera or a compatible Expo barcode scanner | Scan packaged food barcodes |
-| Charts | React Native chart library selected during implementation | Basic progress visualization |
-| Testing | Jest and React Native Testing Library | Unit and component testing |
-| End-to-end testing | Maestro or Detox | Critical mobile workflow testing |
+| Framework | React Native 0.86 | Build Android and iOS applications from one codebase |
+| Tooling | Expo SDK 57 with npm | Native APIs, development server, and cloud build workflow |
+| Language | TypeScript 6 (strict mode) | Type-safe application development |
+| Navigation | Expo Router 57 with typed routes | File-based mobile navigation |
+| UI | React Native components, NativeWind 4, Tailwind CSS 3, and a custom UI kit | Shared visual identity across platforms |
+| Icons | `@expo/vector-icons` (Ionicons) | App and tab icons |
+| Client state | Zustand 5 | Single in-memory application store |
+| Persistence | None yet | State resets when the app reloads |
+| Exercise library | `@bryllim/workout-guide` metadata, imported by script | Seeded exercise names and anatomy metadata |
+| Testing | Vitest 5 | Unit tests for domain logic and store behavior |
+| Lint and typecheck | Expo ESLint and `tsc --noEmit` | Code quality and type safety checks |
+| Web output | Expo static web export with a Vercel rewrite config | Static web deployment |
 
----
+## 3.2 Planned / Not Yet Installed
 
-## 3.2 Backend
-
-| Area | Technology | Purpose |
+| Area | Candidate | Status |
 |---|---|---|
-| Backend platform | Supabase | Managed backend services |
-| Database | PostgreSQL | Cloud source of truth |
-| Authentication | Supabase Auth | User accounts and sessions |
-| Authorization | PostgreSQL Row-Level Security | Ensure users can access only their own data |
-| File storage | Supabase Storage | Optional profile images or future exported files |
-| Server functions | Supabase Edge Functions | Secure server-side operations and third-party integrations |
-| API | Supabase-generated APIs plus Edge Functions | Mobile-to-backend communication |
-| Monitoring | Supabase logs plus optional external error tracking | Diagnose backend and client failures |
+| Local persistence | Expo SQLite or another on-device storage | Not built; first planned addition |
+| Cloud sync and accounts | Supabase Auth, PostgreSQL, Row-Level Security | Not built; optional later direction |
+| Remote state | TanStack Query | Not installed; only relevant if remote sync is added |
+| Forms and validation | React Hook Form and Zod | Not installed; current forms use local component state |
+| Secure storage | Expo SecureStore | Not installed; only relevant if authentication is added |
+| Component and end-to-end testing | React Native Testing Library, Maestro or Detox | Not configured |
+| CI/CD and mobile builds | GitHub Actions and Expo Application Services | Not configured |
 
 ---
 
-## 3.3 Development Infrastructure
-
-| Area | Technology | Purpose |
-|---|---|---|
-| Source control | Git and GitHub | Version control and collaboration |
-| Package manager | npm or pnpm | Dependency management |
-| CI/CD | GitHub Actions | Automated tests and checks |
-| Mobile builds | Expo Application Services | Android and iOS builds |
-| Private development networking | Tailscale | Secure access to local development services |
-| Error tracking | Sentry or equivalent | Production error reporting |
-| API testing | Bruno, Postman, or Insomnia | Test backend endpoints |
-
----
-
-# 4. Why React Native and Expo
-
-React Native is selected because:
-
-- The project needs Android and iOS support.
-- The developer already has React and JavaScript experience.
-- A shared TypeScript codebase reduces duplicated work.
-- React Native supports native mobile behavior rather than functioning as a simple web wrapper.
-- Expo reduces native setup and provides managed build tools.
-- Expo Application Services can produce iOS builds even when the main development environment is Windows or Linux.
-
-The app should maintain one shared Logbook design system while adapting selected behaviors for each platform.
-
-Shared elements should include:
-
-- Color system
-- Typography
-- Workout cards
-- Exercise rows
-- Food rows
-- Progress charts
-- Navigation structure
-- Spacing system
-- Form styles
-
-Platform-specific adaptations may include:
-
-- Back gestures
-- Date and time pickers
-- Switch controls
-- Haptic feedback
-- Safe areas
-- Keyboard behavior
-- Navigation transitions
-- Permission prompts
-
-The design target is approximately:
-
-- **90% shared interface**
-- **10% platform-specific adaptation**
-
----
-
-# 5. High-Level Architecture
+# 4. High-Level Architecture
 
 ```text
 ┌─────────────────────────────────────────────┐
-│              React Native App               │
+│           Expo Router screens               │
 │                                             │
-│  ┌──────────────┐   ┌────────────────────┐  │
-│  │ Presentation │   │ Application Logic  │  │
-│  │ Screens/UI   │   │ Use Cases/Services │  │
-│  └──────┬───────┘   └─────────┬──────────┘  │
-│         │                     │             │
-│  ┌──────▼─────────────────────▼──────────┐  │
-│  │       Local Data and App State        │  │
-│  │ Expo SQLite / Zustand / Query Cache   │  │
-│  └────────────────┬──────────────────────┘  │
-└───────────────────┼─────────────────────────┘
-                    │
-             Sync when online
-                    │
-┌───────────────────▼─────────────────────────┐
-│                  Supabase                   │
+│  Tabs: Log · History · Exercises · Settings │
+│  Stack: workout, session, exercise, routine │
+│         template, picker, new exercise      │
+└──────────────────────┬──────────────────────┘
+                       │ selects state and calls actions
+                       ▼
+┌─────────────────────────────────────────────┐
+│         Zustand store (src/store.ts)        │
 │                                             │
-│  Auth  │ PostgreSQL │ Edge Functions        │
-│        │ RLS        │ Storage               │
+│  Single in-memory AppState                  │
+│  sessions · routines · exercises · settings │
+│  bodyweight entries · active session        │
+└──────────────────────┬──────────────────────┘
+                       │ pure helper calls
+                       ▼
+┌─────────────────────────────────────────────┐
+│        Domain logic (src/domain.ts)         │
+│                                             │
+│  volume · conversions · highlights          │
+│  warmups · readiness · recommendations      │
+│  grouping and formatting                    │
 └─────────────────────────────────────────────┘
 ```
 
----
-
-# 6. Offline-First Data Flow
-
-The local database is the primary operational data source while the app is in use.
-
-When a user logs a workout set:
-
-```text
-User enters weight and repetitions
-                ↓
-Input is validated locally
-                ↓
-Record is saved immediately to Expo SQLite
-                ↓
-The interface updates immediately
-                ↓
-A sync operation is queued
-                ↓
-The record is uploaded to Supabase when online
-                ↓
-The local record is marked as synchronized
-```
-
-The same pattern applies to:
-
-- Workout sessions
-- Exercise sets
-- Food logs
-- Custom foods
-- Body-weight entries
-- Routine updates
-
-The user should never need to wait for Supabase before continuing.
+There is currently no database, storage adapter, network layer, authentication, or synchronization code. Reloading the app resets state to its defaults: the 250 seeded exercises, empty sessions and routines, no bodyweight entries, and default settings.
 
 ---
 
-# 7. Local and Remote Data Responsibilities
-
-## 7.1 Expo SQLite
-
-SQLite stores data required for immediate and offline usage.
-
-Examples:
-
-- Active workout
-- Workout history available offline
-- Workout routines
-- Exercise data
-- Custom exercises
-- Daily food logs
-- Recently used foods
-- User-created foods
-- Weight entries
-- Pending sync operations
-
-SQLite should be treated as the mobile app's operational database.
-
----
-
-## 7.2 Supabase PostgreSQL
-
-Supabase stores the synchronized cloud copy of user data.
-
-It provides:
-
-- Multi-device synchronization
-- Account recovery
-- Cloud backup
-- Persistent user ownership
-- Future web or admin access
-- A foundation for premium analysis features
-
-PostgreSQL is the cloud source of truth when resolving synchronized data between devices.
-
----
-
-## 7.3 Zustand
-
-Zustand should remain small.
-
-It is for global state that does not naturally belong in the database or remote query cache.
-
-Appropriate examples:
-
-- Current theme
-- Unit preference
-- Currently selected tab
-- Temporary routine draft
-- Rest timer presentation state
-- Active modal state
-- Unsaved form state
-- Premium entitlement status
-
-Zustand should **not** become the main storage layer for:
-
-- Workout history
-- Food logs
-- Exercise records
-- Nutrition history
-- User-created foods
-
-Those belong in SQLite and Supabase.
-
----
-
-## 7.4 TanStack Query
-
-TanStack Query handles communication with remote services.
-
-It should manage:
-
-- Fetching remote data
-- Remote mutations
-- Cache invalidation
-- Loading and error states
-- Retry policies
-- Sync status
-- Background refetching
-
-TanStack Query should not replace SQLite for offline data.
-
-A practical model is:
-
-```text
-SQLite
-  = immediate operational data
-
-TanStack Query
-  = remote communication and server state
-
-Zustand
-  = temporary global app and UI state
-
-Supabase
-  = cloud persistence and authentication
-```
-
----
-
-# 8. Synchronization Strategy
-
-Each locally synchronized record should include fields similar to:
-
-```text
-id
-user_id
-created_at
-updated_at
-deleted_at
-sync_status
-last_synced_at
-device_id
-```
-
-Suggested sync states:
-
-```text
-pending
-syncing
-synced
-failed
-conflict
-```
-
-## Initial MVP strategy
-
-Keep synchronization simple:
-
-1. Generate UUIDs on the client.
-2. Save locally first.
-3. Add a pending sync operation.
-4. Upload when internet access is available.
-5. Retry failed operations with controlled backoff.
-6. Mark successful records as synchronized.
-7. Use `updated_at` for basic conflict resolution.
-
-## Conflict handling
-
-For the first version:
-
-- Prefer the most recently updated record.
-- Avoid silent destructive overwrites where possible.
-- Treat completed workout sessions as mostly append-only.
-- Use soft deletion for synchronized records.
-- Record conflict information for debugging.
-
-More advanced merge logic can be introduced later if multi-device usage exposes real conflict cases.
-
----
-
-# 9. Authentication
-
-Supabase Auth will manage accounts.
-
-Initial supported methods may include:
-
-- Email and password
-- Email verification
-- Password reset
-
-Potential later additions:
-
-- Google sign-in
-- Apple sign-in
-
-Authentication should not block all offline functionality after a user has previously authenticated successfully.
-
-Secure session data should be stored using Expo SecureStore.
-
----
-
-# 10. Security
-
-The application must follow these principles:
-
-- All production traffic uses HTTPS.
-- Supabase service-role keys must never be embedded in the app.
-- Only public client credentials may be included in the mobile build.
-- Sensitive server operations must use Edge Functions.
-- Row-Level Security must be enabled for all user-owned tables.
-- Users may only access records where `user_id` matches their authenticated identity.
-- Input must be validated both locally and server-side.
-- Authentication tokens must be stored securely.
-- Logs must not expose passwords, tokens, or sensitive user notes.
-
----
-
-# 11. Tailscale's Role
-
-Tailscale is a development and infrastructure tool, not an end-user dependency.
-
-## Appropriate uses
-
-- Connect a physical Android or iOS device to a backend running on the developer's computer.
-- Access a local PostgreSQL instance from trusted development devices.
-- Reach private staging services.
-- Protect internal dashboards.
-- Access self-hosted monitoring tools.
-- Test local APIs without opening router ports.
-
-Example:
-
-```text
-Physical Android device
-          │
-      Tailscale
-          │
-Development computer
-          │
-Local API / Local Supabase / PostgreSQL
-```
-
-## Inappropriate production use
-
-Public users should not need to:
-
-- Install Tailscale
-- Join a private tailnet
-- Authenticate with the developer's network
-- Keep a VPN connection active
-
-The public production app should communicate directly with Supabase or another public HTTPS backend.
-
-```text
-Logbook mobile app
-        │
-    Public HTTPS
-        │
-Supabase production backend
-```
-
-Tailscale should remain limited to private development, staging, administration, and monitoring access.
-
----
-
-# 12. Food and Barcode Architecture
-
-Nutrition entries may originate from:
-
-1. User-created foods
-2. Recently used foods
-3. Favorite foods
-4. A curated internal food database
-5. An external barcode or nutrition database
-
-Search priority should favor user-trusted data:
-
-```text
-User-created and recently used foods
-                ↓
-Favorite foods
-                ↓
-Curated internal foods
-                ↓
-External database results
-```
-
-When a user logs an external food, the app should save a local snapshot of:
-
-- Food name
-- Brand
-- Serving size
-- Calories
-- Protein
-- Carbohydrates
-- Fat
-- Barcode
-- Source
-- Date imported
-
-This prevents previously logged meals from changing if an external database entry is edited later.
-
-The MVP should make manual food creation fast:
-
-```text
-Enter food name
-        ↓
-Enter serving information
-        ↓
-Enter calories and macros
-        ↓
-Save
-```
-
-The flow should avoid unnecessary approval screens.
-
----
-
-# 13. Workout Architecture
-
-The core workout hierarchy is:
-
-```text
-Routine
-  └── Routine Exercise
-        └── Target configuration
-
-Workout Session
-  └── Session Exercise
-        └── Workout Set
-```
-
-A routine is a reusable template.
-
-A workout session is a historical instance created from a routine or started manually.
-
-A session exercise should keep a snapshot of relevant exercise information so historical sessions remain understandable even if the original exercise is later edited.
-
-Each set may include:
-
-- Weight
-- Repetitions
-- Set type
-- Completion status
-- Notes
-- Timestamp
-- Optional future difficulty rating
-- Optional future feedback fields
-
-The schema should leave room for future smart features without exposing them in the MVP.
-
-Possible future fields:
-
-- Perceived difficulty
-- Repetitions in reserve
-- Pain or discomfort category
-- Mental state
-- Fatigue state
-- Progression recommendation
-- Recommendation outcome
-
----
-
-# 14. Suggested Project Structure
+# 5. Project Structure
 
 ```text
 src/
 ├── app/
-│   ├── _layout.tsx
-│   ├── index.tsx
-│   ├── auth/
-│   ├── workout/
-│   ├── nutrition/
-│   ├── progress/
-│   └── settings/
-│
-├── features/
-│   ├── auth/
-│   │   ├── components/
-│   │   ├── hooks/
-│   │   ├── services/
-│   │   ├── schemas/
-│   │   └── types/
-│   │
-│   ├── workouts/
-│   ├── routines/
-│   ├── exercises/
-│   ├── nutrition/
-│   ├── foods/
-│   ├── progress/
-│   └── settings/
-│
+│   ├── (tabs)/
+│   │   ├── index.tsx          # Log: start/continue workout, last session, routines
+│   │   ├── history.tsx        # Completed sessions
+│   │   ├── exercises.tsx      # Exercise library and search
+│   │   ├── settings.tsx       # Units, accent, corners, warmups, bodyweight
+│   │   └── _layout.tsx        # Tab navigator
+│   ├── workout/[id].tsx       # Active session logging, readiness, recommendations
+│   ├── session/[id].tsx       # Completed session detail
+│   ├── exercise/[id].tsx      # Exercise metadata
+│   ├── folder/[id].tsx        # Routine detail: list and start day templates
+│   ├── template/[id].tsx      # Day template editor
+│   ├── routines.tsx           # Routine list and creation
+│   ├── exercise-picker.tsx    # Modal exercise picker
+│   ├── new-exercise.tsx       # Modal custom exercise creation
+│   └── _layout.tsx            # Root stack and theme variables
 ├── components/
-│   ├── ui/
-│   └── shared/
-│
-├── database/
-│   ├── migrations/
-│   ├── schema/
-│   ├── repositories/
-│   └── sync/
-│
-├── services/
-│   ├── supabase/
-│   ├── barcode/
-│   └── analytics/
-│
-├── stores/
-├── hooks/
-├── theme/
-├── constants/
-├── utils/
-├── schemas/
-└── types/
+│   ├── readiness-sheet.tsx    # Readiness check-in modal
+│   ├── session-exercise-card.tsx  # Set rows, set types, previous performance
+│   └── ui.tsx                 # Cards, sheets, buttons, inputs, segmented controls
+├── domain.ts                  # Pure workout and recommendation logic
+├── store.ts                   # Zustand store and actions
+├── types.ts                   # Data types and constants
+├── seed.ts                    # Builds seeded exercises from guide data
+├── guide-exercises.ts         # Generated from @bryllim/workout-guide
+├── theme.ts                   # Accent presets
+├── constants.ts               # Base colors and text constants
+├── uid.ts                     # ID generator
+├── domain.test.ts             # Domain unit tests
+└── store.test.ts              # Store unit tests
+
+scripts/
+└── import-workout-guide.mjs   # Regenerates src/guide-exercises.ts
 ```
 
-The structure is feature-first but should remain practical.
+Conventions:
 
-Do not create additional layers unless they solve a real problem.
+- Route files live only in `src/app/`; every file there maps to a screen or layout. The `[id]` files are dynamic routes.
+- Components, pure logic, types, theme, and state live outside `src/app/`.
+- The `@/*` path alias maps to `src/*`.
+- The codebase is flat and practical. Do not create additional layers unless they solve a real problem.
 
 ---
 
-# 15. Design System Direction
+# 6. Data Model and Domain Logic
 
-Logbook should have a shared visual identity across Android and iOS.
+## 6.1 Core Entities
 
-The design system should define:
+The types are defined in `src/types.ts`.
 
-- Color tokens
-- Typography scale
-- Spacing scale
-- Border radii
-- Shadows
-- Button variants
-- Input variants
-- Cards
-- List rows
-- Bottom sheets
-- Dialogs
-- Loading states
-- Empty states
-- Error states
-- Success feedback
+```text
+Routine (Folder)
+  └── Day (TemplateWorkout)
+        └── TemplateExercise
+              └── TemplateSet (weight, unit, type)
+
+Workout Session
+  └── SessionExercise
+        └── SetEntry (weight, unit, reps, done, type, jointPain, targetReps)
+```
+
+Supporting entities:
+
+- `Exercise`: id, name, muscle group, custom flag, machine flag, equipment, primary and secondary muscles, creation time.
+- `ReadinessCheckIn`: saved on a session and used by recommendation logic.
+- `BodyweightEntry`: one entry per local day (`YYYY-MM-DD`), with weight and unit.
+- `Folder`: a routine that groups day templates.
+- `Session`: started/ended timestamps, exercises, and optional readiness check-in. The store tracks one active session id at a time.
+
+A `SessionExercise` references its exercise by `exerciseId` and snapshots the per-exercise configuration from the routine day: machine brand, notes, rep-range target, rest seconds, and the auto-warmups flag. Starting a session from a template copies set weight, unit, and type, and resets reps and completion. Exercise names and muscle groups are looked up from the current exercise list.
+
+Muscle groups are a fixed set: chest, back, legs, shoulders, arms, and core. Units are `lb` and `kg`.
+
+## 6.2 Set Types
+
+`SetType` supports six values:
+
+| Type | Meaning |
+|---|---|
+| `working` | Standard working set |
+| `warmup` | Excluded from volume and progression highlights |
+| `dropset` | Lighter set right after a working set |
+| `amrap` | As many reps as possible |
+| `failure` | Taken to muscular failure |
+| `backoff` | Lighter working set after the top set |
+
+Warmup sets are excluded from volume calculations and from previous-performance highlights. All other set types count as working sets for volume and progression comparisons.
+
+## 6.3 Warmups
+
+The default warmup scheme is two steps: 50% of the working weight for 6–10 reps, then 80% for 2–6 reps. Users can edit the percent and target reps steps in Settings.
+
+When an exercise has auto warmups enabled:
+
+- Warmup sets are generated from the heaviest non-warmup working set.
+- Weights are rounded to plates: 5 lb steps for pounds and 2.5 kg steps for kilograms.
+- In a session, changing a working set's weight or type regenerates the warmup sets while preserving reps and completion by order.
+- Starting a session from a template generates auto warmups for flagged exercises.
+
+Manual warmups can also be added and typed like any other set, but they remain excluded from volume and highlights.
+
+## 6.4 Previous Performance and Highlights
+
+`lastPerformanceFor` finds the most recent earlier session containing the same exercise and normalized machine brand. Different brands progress separately, and an exercise without a brand only matches other brandless entries.
+
+Set pairing (`matchingPrevSet`) matches sets of the same kind (warmup versus working) by order, so warmup sets do not shift working-set comparisons.
+
+Highlights compare volume as equivalent repetitions gained at the previous weight, with weights converted to the same unit:
+
+- Less than one equivalent rep gained: yellow.
+- One or more equivalent reps gained: green.
+- Two or more equivalent reps gained: purple.
+
+Warmup sets, zero weights, and zero reps produce no highlights. Changing weight or reps without progressing highlights only the changed boxes in yellow; a set identical to the previous one highlights both boxes in yellow.
+
+## 6.5 Readiness and Recommendations
+
+A session can store a readiness check-in. The check-in answers are converted into a rule-based readiness status: ready, reduced, low, or unknown when no check-in exists.
+
+`exerciseRecommendation` combines readiness, joint-pain flags, recent history, the exercise's muscle group, the rep-range target, and the current unit to produce an action and explanation:
+
+- A joint-pain flag on any set produces a **reduce** suggestion: ease off about 10% and drop a set.
+- No previous performance produces no action; the UI explains that history is needed to unlock suggestions.
+- Severe soreness of the exercise's muscle group produces a **reduce** suggestion.
+- Low readiness produces a **reduce** suggestion.
+- Mild soreness or reduced readiness produces a **maintain** suggestion.
+- If the previous session hit the rep target on every working set, or every working set improved over the session before when no target exists, the suggestion is to **progress**.
+- Otherwise the suggestion is to repeat the previous session's weights.
+
+Progression increments are 10 lb or 5 kg for legs, and 5 lb or 2.5 kg for all other muscle groups. Applying a suggestion updates working-set weights: progress adds the increment, maintain copies the matching previous weights, and reduce scales weights to 90% rounded to plates and removes the last working set when more than one exists.
+
+## 6.6 Volume, Units, and Bodyweight
+
+- Volume is the sum of `weight × reps` over completed working sets, converted to the display unit.
+- Unit conversion uses 2.2046226218 pounds per kilogram.
+- The selected unit applies to volume totals, the routine weight picker, and the bodyweight chart. Logged sets keep the unit they were entered in.
+- Bodyweight is optional, one entry per day. Logging again on the same day replaces that day's entry; invalid or non-positive values are ignored.
+- The bodyweight trend chart is drawn with React Native views from normalized chart points, not a charting library.
+
+## 6.7 Rest Timer
+
+The default rest time is 90 seconds. Per-exercise rest can be set in the routine day editor from 30 seconds to 5 minutes in 30-second steps. The timer starts when a set is marked done, uses the exercise's snapshotted rest time or the 90-second default, and counts down on the workout screen. The rest countdown is local screen state; leaving the workout screen ends it.
+
+## 6.8 Exercise Library
+
+- 250 seeded exercises are generated into `src/guide-exercises.ts` from the `@bryllim/workout-guide` manifest by `scripts/import-workout-guide.mjs`.
+- Seeded IDs are `guide:<slug>`, stable across app versions.
+- The import includes weight-and-rep and bodyweight-and-rep exercises, excludes stretches, and maps guide muscles to the six LogTracker muscle groups.
+- Users can create custom exercises with a name, muscle group, and free-weight or machine equipment. Custom exercises appear alongside the seeded list.
+- The picker groups exercises by muscle group, then by equipment (Dumbbell, Machine, Bodyweight, then other equipment alphabetically), with names sorted within each group. Search filters by exercise name.
+
+---
+
+# 7. State Management
+
+`src/store.ts` exports one Zustand store, `useAppStore`, used directly by screens and components.
+
+State held in the store:
+
+- Exercise list (seeded plus custom exercises)
+- Workout sessions, newest first
+- Active session id (at most one active session)
+- Settings: unit, accent id, rounded-corners flag, warmup scheme
+- Bodyweight entries
+- Routine folders and day templates
+
+Store actions cover creating and editing exercises, starting and finishing or discarding sessions, adding and updating sets and session exercises, storing readiness, logging bodyweight, and managing folders, templates, template exercises, and template sets.
+
+There is no persistence middleware in the current version. All records are lost when the app reloads, and the Settings screen tells the user this under Storage.
+
+When local persistence is added, Zustand should remain for temporary UI and session state, while durable workout records move to a storage layer. It should not grow into the database.
+
+---
+
+# 8. Screens and Workout Flow
+
+- **Log tab**: start an empty workout, create or open routines, continue the active workout, see the last completed session's volume, and view routine folders.
+- **Routines**: create a routine folder; open a routine to create, rename, delete, or start day templates. Only one session can be active at a time; if a session is active, starting a day routes to the active session instead.
+- **Day template editor**: edit the day name live, add exercises and sets, set weights and set types, edit rep-range targets, rest time, auto warmups, notes, and machine brand, and open the exercise picker.
+- **Exercise picker**: reuse the same grouped exercise list in session or template mode; selecting an exercise adds it and returns.
+- **Workout screen**: shows session volume, readiness summary, today's recommendations with Apply actions, rest countdown, per-exercise cards with set rows, previous performance, and finish or discard controls. Finishing with no completed sets asks for confirmation. Discarding asks for confirmation and deletes the session.
+- **Exercise detail**: read-only metadata for seeded and custom exercises.
+- **History tab and session detail**: list completed sessions and open a read-only detail view. Completed sessions keep their ended timestamp and snapshot configuration; they are not editable after finishing.
+- **Settings tab**: accent color, corner style, warmup generator, units, bodyweight log and chart, storage notice, and library credits.
+- **Exercises tab**: search exercises, open exercise detail, or create a custom exercise.
+
+---
+
+# 9. Design System Direction
+
+LogTracker uses a dark-first interface built with NativeWind classes and components in `src/components/ui.tsx`.
+
+- Base palette: zinc backgrounds, with `#09090b` as the app background, `#18181b` as surface, and a low-contrast line color.
+- Accent color is a runtime CSS variable (`--accent-rgb`) with six presets: Lime (default), Amber, Orange, Rose, Violet, and Sky.
+- Corner style is switchable between Sharp (default) and Rounded, implemented with radius CSS variables applied at the root layout.
+- Shared components include cards, sheets, buttons, inputs, segmented controls, empty states, labels, titles, and confirm dialogs.
 
 The design should prioritize:
 
@@ -648,106 +340,105 @@ The design should prioritize:
 - Useful dark mode
 - One-handed interaction where practical
 
----
-
-# 16. Error Handling
-
-The application should handle failures without interrupting logging.
-
-Examples:
-
-## Local write failure
-
-- Show a clear error.
-- Preserve the user's typed values.
-- Allow immediate retry.
-
-## Remote sync failure
-
-- Keep the local record.
-- Mark it as pending or failed.
-- Retry automatically later.
-- Avoid blocking the user.
-
-## Barcode lookup failure
-
-- Allow manual food creation immediately.
-- Preserve the scanned barcode if useful.
-
-## Expired authentication session
-
-- Preserve unsynchronized local data.
-- Ask the user to sign in again.
-- Resume sync after authentication succeeds.
+The target remains roughly 90% shared interface and 10% platform-specific adaptation for gestures, haptics, safe areas, keyboard behavior, and navigation transitions.
 
 ---
 
-# 17. Testing Strategy
+# 10. Error Handling
 
-## Unit tests
+Current client-side behavior:
 
-Focus on:
+- Invalid or missing route records show a plain "not found" message and leave the user on the screen.
+- Bodyweight input rejects non-positive or non-numeric values.
+- Rep input strips non-digits; empty values become zero.
+- Finishing a workout with no completed sets and discarding a workout both require confirmation.
+- Changing settings or sets updates the in-memory store synchronously; no remote failures exist yet.
 
-- Macro calculations
-- Unit conversions
-- Personal-record logic
-- Workout totals
-- Food serving calculations
-- Sync-state transitions
-- Validation schemas
+Once local persistence is added:
 
-## Component tests
+- A local write failure should show a clear error, preserve the user's typed values, and allow immediate retry.
+- Corrupt or outdated stored data should be handled with a migration or safe reset path rather than silently dropping records.
 
-Focus on:
+If cloud sync is added later:
 
-- Set entry rows
-- Food entry forms
-- Exercise search
-- Routine editing
-- Empty and error states
-
-## Integration tests
-
-Focus on:
-
-- Local database writes
-- Supabase synchronization
-- Authentication
-- Barcode result handling
-
-## End-to-end tests
-
-Critical MVP flows:
-
-1. Create an account.
-2. Create a routine.
-3. Start and complete a workout.
-4. Close and reopen an active workout.
-5. Log food manually.
-6. Scan and log a barcode.
-7. Use the app offline.
-8. Reconnect and synchronize.
-9. Record body weight.
-10. Review workout and nutrition history.
+- Keep local records on sync failure and retry automatically later without blocking logging.
+- Preserve unsynchronized local data if an authentication session expires, and resume after sign-in.
 
 ---
 
-# 18. Future Premium Architecture
+# 11. Testing Strategy
 
-Premium features are not part of the MVP, but the architecture should support them later.
+The current automated test suite uses Vitest 5 and covers two files:
 
-Potential future capabilities:
+- `src/domain.test.ts`: previous-performance lookup and brand separation, unit conversion and volume, rest options and formatting, chart point layout, set highlights, previous-set matching, warmup generation, readiness scoring and recommendations, exercise grouping, and weight formatting.
+- `src/store.test.ts`: building routines and templates, starting sessions from templates, warmup generation and sync, readiness and joint-pain storage, template snapshot behavior, accent presets, corner toggle, and bodyweight logging rules.
 
-- Smart progression suggestions
-- Conservative, moderate, and aggressive suggestion styles
-- Exercise feedback prompts
-- Recovery suggestions
-- Exercise substitution recommendations
-- Natural-language workout notes
-- Historical performance analysis
-- Premium subscription management
+There are no component, screen, or end-to-end tests yet. Keep unit tests focused on pure domain logic and store transitions; add component or end-to-end coverage when a change needs behavior that unit tests cannot see.
 
-A future recommendation system should use a hybrid approach:
+Required local checks from `AGENTS.md`:
+
+```bash
+npm run lint
+npm run typecheck
+npm test
+```
+
+---
+
+# 12. Development and Deployment Workflow
+
+Local development uses npm and the Expo development server:
+
+```bash
+npm install
+npm start              # Expo dev server
+npm run web            # web
+npm run android        # Android device or emulator
+npm run ios            # iOS simulator (macOS)
+npm run lint
+npm run typecheck
+npm test
+npx expo export -p web # static web build in dist/
+```
+
+- There is no backend, account, or environment variable requirement.
+- The web build is a static export. `vercel.json` rewrites unmatched paths to `/`; deep links on the static host therefore land on the app root, and in-memory state is still lost on refresh.
+- CI, EAS build config, the iOS bundle identifier, and the Android package name are not configured yet.
+- Original native folders are generated by Expo Continuous Native Generation and should not be edited by hand; configure native behavior in `app.json` and config plugins.
+
+---
+
+# 13. Future Direction
+
+## 13.1 Local Persistence
+
+The first architectural addition is local persistence so workouts, routines, custom exercises, bodyweight entries, and settings survive reloads. Expo SQLite is the leading candidate. The chosen storage layer should keep stable seeded exercise IDs, organize durable records separately from temporary UI state, and include a schema/versioning path for future changes.
+
+## 13.2 Optional Cloud Sync and Accounts
+
+None of this is built or part of the current scope. If synchronization is added later, the original technical direction can still guide it:
+
+- Supabase Auth for email/password accounts and session management
+- Supabase PostgreSQL with Row-Level Security for user-owned records
+- Client-generated UUIDs, local-first writes, pending operation queues, controlled retry/backoff, and `updated_at`-based conflict resolution
+- Soft deletion and append-only treatment of completed sessions where practical
+- TanStack Query for remote state and sync status
+- Expo SecureStore for authentication tokens
+- HTTPS-only traffic, server-side validation, and no service-role keys in the app
+
+Tailscale remains only a private development and staging aid, never a production user dependency.
+
+## 13.3 Workout Intelligence
+
+Rule-based readiness scoring and progression recommendations already exist. Future optional enhancements may include:
+
+- Conservative, moderate, and aggressive progression styles
+- Per-set feedback such as perceived difficulty or repetitions in reserve
+- Recovery suggestions and exercise substitution recommendations
+- Natural-language workout notes and historical performance analysis
+- Optional premium subscription features
+
+If natural-language processing is added, a hybrid approach should keep the rule-based engine and app-controlled wording in charge:
 
 ```text
 Structured workout data
@@ -761,92 +452,54 @@ Structured recommendation
 Application-controlled wording
 ```
 
-The LLM should not directly control the workout.
-
-The app should use rules, safety constraints, and approved action categories.
-
-Premium intelligence must remain optional and must not reduce the functionality of the free logging experience.
+The LLM should not directly control the workout. Premium intelligence must remain optional and must not reduce the free logging experience.
 
 ---
 
-# 19. MVP Deployment Model
-
-```text
-Android and iOS App
-        │
-        ├── Local SQLite database
-        ├── Secure local session storage
-        └── Background synchronization
-                    │
-                    ▼
-             Supabase Cloud
-        ├── Authentication
-        ├── PostgreSQL
-        ├── Row-Level Security
-        └── Edge Functions
-```
-
-Development environments may use:
-
-```text
-Expo development build
-        │
-        ├── Local Supabase or local API
-        ├── Tailscale private access
-        └── Development database
-```
-
-Production users connect only through public HTTPS services.
-
----
-
-# 20. Initial Technical Decisions
+# 14. Initial Technical Decisions
 
 | Decision | Choice |
 |---|---|
-| Mobile framework | React Native |
-| Mobile tooling | Expo |
-| Language | TypeScript |
-| Navigation | Expo Router |
-| Local database | Expo SQLite |
-| Backend | Supabase |
-| Cloud database | PostgreSQL |
-| Authentication | Supabase Auth |
-| Local UI state | Zustand |
-| Remote state | TanStack Query |
-| Validation | Zod |
-| Form handling | React Hook Form |
-| Architecture | Feature-first |
-| Data approach | Offline-first |
-| Production networking | Public HTTPS |
-| Private development networking | Tailscale |
+| Mobile framework | React Native with Expo |
+| Language | TypeScript in strict mode |
+| Navigation | Expo Router with typed routes |
+| UI styling | NativeWind 4 and Tailwind CSS 3 with a custom UI kit |
+| Client state | Zustand 5 with one in-memory store |
+| Local persistence | Not implemented yet; planned first |
+| Backend and authentication | Not implemented; optional later |
+| Exercise library | Generated from `@bryllim/workout-guide` plus custom exercises |
+| Set types | Working, warmup, dropset, AMRAP, failure, backoff |
+| Progression advice | Rule-based from readiness, joint pain, rep target, and history |
+| Testing | Vitest unit tests for domain and store |
+| Web output | Expo static export with Vercel rewrite |
+| Architecture | Flat Expo Router screens with pure domain helpers |
 | MVP AI support | None |
-| Future intelligence | Premium, post-MVP |
+| Nutrition scope | Out of scope for now |
 
 ---
 
-# 21. Open Technical Decisions
+# 15. Open Technical Decisions
 
-The following should be finalized during detailed system design or implementation planning:
+The following should be finalized as the app grows:
 
-- Exact charting library
-- Exact barcode database provider
-- Whether anonymous local-only usage is supported
-- Initial authentication providers
-- Background sync limitations on Android and iOS
-- Conflict-resolution details
+- Local storage choice and schema/migration approach
+- Whether and when cloud sync or accounts are added
+- Whether to keep the custom bodyweight chart or adopt a charting library
+- Background sync limitations on Android and iOS, if sync is added
+- Conflict-resolution details for multi-device use, if sync is added
 - Data export format
-- Analytics provider
-- Crash-reporting provider
-- Subscription platform for the premium tier
+- Analytics and crash-reporting providers
+- Subscription platform for any future premium tier
 - Minimum supported Android and iOS versions
-- Whether full workout history is always stored locally or downloaded on demand
+- Whether full workout history is always stored locally or loaded on demand
+- CI, EAS build profiles, and Apple/Android app identifiers
+- Component and end-to-end testing tooling
 
 ---
 
-# 22. Final System Principle
+# 16. Final System Principle
 
-> Logbook must remain useful when the network is slow, unavailable, or unreliable. The user should interact with the local app first, while synchronization happens quietly in the background.
+> LogTracker must remain fast and useful during a workout, regardless of connectivity. The user should interact with the local app first; any persistence or synchronization happens quietly in the background.
 
 The architecture should support the product philosophy:
 
