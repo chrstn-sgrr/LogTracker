@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Linking, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Card, Label, Muted, Segmented, Title } from "@/components/ui";
+import { Card, IconButton, Label, Muted, Segmented, Title } from "@/components/ui";
 import { chartPoints, convertWeight, formatWeight } from "@/domain";
 import { useAppStore } from "@/store";
 import { ACCENT_PRESETS, getAccentPreset } from "@/theme";
@@ -68,8 +68,11 @@ export default function SettingsScreen() {
   const setUnit = useAppStore((s) => s.setUnit);
   const accentId = useAppStore((s) => s.accentId);
   const setAccent = useAppStore((s) => s.setAccent);
+  const accentHex = getAccentPreset(accentId).hex;
   const roundedCorners = useAppStore((s) => s.roundedCorners);
   const setRoundedCorners = useAppStore((s) => s.setRoundedCorners);
+  const warmupScheme = useAppStore((s) => s.warmupScheme);
+  const setWarmupScheme = useAppStore((s) => s.setWarmupScheme);
   const bodyweightEntries = useAppStore((s) => s.bodyweightEntries);
   const logBodyweight = useAppStore((s) => s.logBodyweight);
   const [draftWeight, setDraftWeight] = useState("");
@@ -129,6 +132,69 @@ export default function SettingsScreen() {
             onChange={(value) => setRoundedCorners(value === "Rounded")}
             className="mt-3"
           />
+        </Card>
+
+        <Card>
+          <Title>Warmup generator</Title>
+          <Muted className="mt-1">
+            Used by exercises set to Auto warmups. Each row is one set: percent
+            of the heaviest working weight and target reps (e.g. 6-10).
+          </Muted>
+          {warmupScheme.map((step, i) => (
+            <View key={i} className="mt-2 flex-row items-center gap-2">
+              <TextInput
+                className="h-12 w-16 rounded-xl border border-line bg-inset px-2 text-center text-base text-zinc-50 tabular-nums"
+                value={step.percent > 0 ? String(step.percent) : ""}
+                onChangeText={(text) => {
+                  const n = Number(text.trim().replace(",", "."));
+                  const percent = Number.isFinite(n) ? Math.min(n, 100) : 0;
+                  setWarmupScheme(
+                    warmupScheme.map((s, index) =>
+                      index === i ? { ...s, percent } : s,
+                    ),
+                  );
+                }}
+                keyboardType="decimal-pad"
+                inputMode="decimal"
+                placeholder="50"
+                placeholderTextColor="#52525b"
+              />
+              <Text className="text-zinc-500">%</Text>
+              <TextInput
+                className="h-12 min-w-0 flex-1 rounded-xl border border-line bg-inset px-3 text-base text-zinc-50 tabular-nums"
+                value={step.reps}
+                onChangeText={(text) =>
+                  setWarmupScheme(
+                    warmupScheme.map((s, index) =>
+                      index === i ? { ...s, reps: text } : s,
+                    ),
+                  )
+                }
+                placeholder="6-10"
+                placeholderTextColor="#52525b"
+                autoCapitalize="none"
+              />
+              <IconButton
+                icon="close"
+                size="sm"
+                dim
+                onPress={() =>
+                  setWarmupScheme(
+                    warmupScheme.filter((_, index) => index !== i),
+                  )
+                }
+              />
+            </View>
+          ))}
+          <Pressable
+            onPress={() =>
+              setWarmupScheme([...warmupScheme, { percent: 0, reps: "5" }])
+            }
+            className="mt-2 h-12 flex-row items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-700 active:bg-zinc-800"
+          >
+            <Ionicons name="add" size={16} color={accentHex} />
+            <Text className="text-sm font-semibold text-accent">Add step</Text>
+          </Pressable>
         </Card>
 
         <Card>

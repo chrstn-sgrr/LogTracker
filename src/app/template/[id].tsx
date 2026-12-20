@@ -77,13 +77,14 @@ export default function TemplateScreen() {
             targetRepMin: entry.repMin,
             targetRepMax: entry.repMax,
             restSeconds: entry.restSeconds,
+            autoWarmups: entry.autoWarmups,
             sets: entry.sets.map((s) => ({
               id: s.id,
               weight: s.weight,
               unit: s.unit,
               reps: 0,
               done: false,
-              warmup: s.warmup,
+              type: s.type,
             })),
           } as SessionExercise;
           return (
@@ -99,7 +100,7 @@ export default function TemplateScreen() {
                 updateTemplateSet(template.id, entry.id, setId, {
                   ...(patch.weight !== undefined ? { weight: patch.weight } : {}),
                   ...(patch.unit !== undefined ? { unit: patch.unit } : {}),
-                  ...(patch.warmup !== undefined ? { warmup: patch.warmup } : {}),
+                  ...(patch.type !== undefined ? { type: patch.type } : {}),
                 })
               }
               onChangeMeta={(patch) =>
@@ -117,13 +118,16 @@ export default function TemplateScreen() {
                   ...(patch.restSeconds !== undefined
                     ? { restSeconds: patch.restSeconds }
                     : {}),
+                  ...(patch.autoWarmups !== undefined
+                    ? { autoWarmups: patch.autoWarmups }
+                    : {}),
                 })
               }
               onRemoveSet={(setId) =>
                 removeSetFromTemplate(template.id, entry.id, setId)
               }
-              onAddSet={(warmup) =>
-                addSetToTemplate(template.id, entry.id, warmup)
+              onAddSet={(type) =>
+                addSetToTemplate(template.id, entry.id, type)
               }
               onRemoveExercise={() =>
                 removeExerciseFromTemplate(template.id, entry.id)

@@ -1,20 +1,29 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_WARMUP_SCHEME,
   REST_OPTIONS,
   chartPoints,
   convertWeight,
+  exerciseRecommendation,
   formatRestDuration,
   formatWeight,
-  lastPerformanceFor,
+  generateWarmups,
   groupExercises,
+  heaviestWorkingSet,
+  lastPerformanceFor,
   matchingPrevSet,
   normalizeBrand,
+  progressionIncrement,
+  readinessScore,
+  readinessStatus,
+  roundWarmupWeight,
   sessionVolume,
   setHighlights,
 } from "./domain";
 import type {
   Exercise,
   MuscleGroup,
+  ReadinessCheckIn,
   Session,
   SessionExercise,
   SetEntry,
@@ -108,7 +117,7 @@ describe("sessionVolume", () => {
 
   it("ignores warmup sets", () => {
     const s = session(1, [entry("x", [[100, 5, true], [50, 10, true]])]);
-    s.exercises[0].sets[1].warmup = true;
+    s.exercises[0].sets[1].type = "warmup";
     expect(sessionVolume(s, "lb")).toBe(500);
   });
 
@@ -240,10 +249,10 @@ describe("setHighlights", () => {
     expect(setHighlights(set(100, 0), set(100, 5))).toEqual(none);
     expect(setHighlights(set(100, 5), set(100, 0))).toEqual(none);
     expect(
-      setHighlights({ ...set(225, 6), warmup: true }, set(225, 5)),
+      setHighlights({ ...set(225, 6), type: "warmup" }, set(225, 5)),
     ).toEqual(none);
     expect(
-      setHighlights(set(225, 6), { ...set(225, 5), warmup: true }),
+      setHighlights(set(225, 6), { ...set(225, 5), type: "warmup" }),
     ).toEqual(none);
   });
 });
@@ -255,11 +264,15 @@ describe("matchingPrevSet", () => {
     unit: "lb",
     reps: 5,
     done: true,
-    warmup,
+    type: warmup ? "warmup" : "working",
   });
 
-  it("pairs sets by kind and order", () => {
-    const current = [set("c1", true), set("c2"), set("c3")];
+  it("pairs sets by kind and order, ignoring working subtypes", () => {
+    const current = [
+      set("c1", true),
+      set("c2"),
+      { ...set("c3"), type: "dropset" as const },
+    ];
     const previous = [set("p1", true), set("p2", true), set("p3"), set("p4")];
     expect(matchingPrevSet(current, 0, previous)?.id).toBe("p1");
     expect(matchingPrevSet(current, 1, previous)?.id).toBe("p3");
@@ -269,6 +282,180 @@ describe("matchingPrevSet", () => {
   it("returns null without a matching set", () => {
     expect(matchingPrevSet([set("c1", true)], 0, [set("p1")])).toBeNull();
     expect(matchingPrevSet([set("c1")], 0, undefined)).toBeNull();
+  });
+});
+
+describe("warmup generator", () => {
+  it("defaults to 50% x 6-10 then 80% x 2-6", () => {
+    expect(DEFAULT_WARMUP_SCHEME).toEqual([
+      { percent: 50, reps: "6-10" },
+      { percent: 80, reps: "2-6" },
+    ]);
+    expect(generateWarmups(225, "lb", DEFAULT_WARMUP_SCHEME)).toEqual([
+      { weight: 115, unit: "lb", targetReps: "6-10" },
+      { weight: 180, unit: "lb", targetReps: "2-6" },
+    ]);
+  });
+
+  it("rounds to plates per unit and skips empty steps", () => {
+    expect(roundWarmupWeight(112.5, "lb")).toBe(115);
+    expect(roundWarmupWeight(43.75, "kg")).toBe(45);
+    expect(
+      generateWarmups(100, "kg", [
+        { percent: 50, reps: "5" },
+        { percent: 0, reps: "10" },
+      ]),
+    ).toEqual([{ weight: 50, unit: "kg", targetReps: "5" }]);
+    expect(generateWarmups(0, "lb", DEFAULT_WARMUP_SCHEME)).toEqual([]);
+  });
+
+  it("picks the heaviest non-warmup set, converting units", () => {
+    const sets: Pick<SetEntry, "weight" | "unit" | "type">[] = [
+      { weight: 300, unit: "lb", type: "warmup" },
+      { weight: 200, unit: "lb", type: "working" },
+      { weight: 0, unit: "lb", type: "working" },
+      { weight: 225, unit: "lb", type: "dropset" },
+      { weight: 110, unit: "kg", type: "backoff" },
+    ];
+    expect(heaviestWorkingSet(sets)).toMatchObject({
+      weight: 110,
+      unit: "kg",
+    });
+  });
+});
+
+describe("readiness and recommendations", () => {
+  const readiness = (patch: Partial<ReadinessCheckIn> = {}): ReadinessCheckIn => ({
+    sleep: "okay",
+    soreness: "none",
+    soreMuscles: [],
+    nutrition: "met",
+    preWorkoutMeal: true,
+    stress: "moderate",
+    ...patch,
+  });
+
+  it("scores readiness and maps it to a status", () => {
+    expect(readinessScore(readiness())).toBe(0);
+    expect(readinessStatus(readiness())).toBe("ready");
+    expect(readinessStatus(readiness({ sleep: "poor" }))).toBe("reduced");
+    expect(
+      readinessStatus(readiness({ sleep: "poor", soreness: "severe" })),
+    ).toBe("low");
+    expect(readinessStatus(null)).toBe("unknown");
+  });
+
+  it("uses larger increments for legs and kilograms", () => {
+    expect(progressionIncrement("chest", "lb")).toBe(5);
+    expect(progressionIncrement("legs", "lb")).toBe(10);
+    expect(progressionIncrement("chest", "kg")).toBe(2.5);
+    expect(progressionIncrement("legs", "kg")).toBe(5);
+  });
+
+  const current = (sets: [number, number, boolean][], targetRepMin = 0): SessionExercise => ({
+    ...entry("bench", sets),
+    targetRepMin,
+  });
+
+  it("reduces when joint pain is flagged", () => {
+    const currentEntry = current([[225, 5, true]]);
+    currentEntry.sets[0].jointPain = true;
+    expect(
+      exerciseRecommendation({
+        currentEntry,
+        previousEntry: current([[225, 5, true]]),
+        beforePreviousEntry: null,
+        muscleGroup: "chest",
+        readiness: null,
+        unit: "lb",
+      }),
+    ).toMatchObject({ action: "reduce", title: "Ease off" });
+  });
+
+  it("reduces for a severely sore muscle group", () => {
+    expect(
+      exerciseRecommendation({
+        currentEntry: current([[225, 8, true]], 8),
+        previousEntry: current([[225, 8, true]], 8),
+        beforePreviousEntry: null,
+        muscleGroup: "chest",
+        readiness: readiness({ soreness: "severe", soreMuscles: ["chest"] }),
+        unit: "lb",
+      }),
+    ).toMatchObject({ action: "reduce", title: "Sore muscle group" });
+  });
+
+  it("holds steady for mild soreness or reduced readiness", () => {
+    const previousEntry = current([[225, 8, true]], 8);
+    expect(
+      exerciseRecommendation({
+        currentEntry: current([], 8),
+        previousEntry,
+        beforePreviousEntry: null,
+        muscleGroup: "chest",
+        readiness: readiness({ soreness: "mild", soreMuscles: ["chest"] }),
+        unit: "lb",
+      }),
+    ).toMatchObject({ action: "maintain", title: "Hold steady" });
+    expect(
+      exerciseRecommendation({
+        currentEntry: current([], 8),
+        previousEntry,
+        beforePreviousEntry: null,
+        muscleGroup: "chest",
+        readiness: readiness({ sleep: "poor" }),
+        unit: "lb",
+      }),
+    ).toMatchObject({ action: "maintain" });
+  });
+
+  it("progresses when the rep target was hit", () => {
+    const recommendation = exerciseRecommendation({
+      currentEntry: current([], 8),
+      previousEntry: current([[225, 8, true], [225, 8, true]], 8),
+      beforePreviousEntry: null,
+      muscleGroup: "chest",
+      readiness: readiness(),
+      unit: "lb",
+    });
+    expect(recommendation).toMatchObject({ action: "progress" });
+    expect(recommendation.detail).toContain("5 lb");
+  });
+
+  it("repeats when the target was missed", () => {
+    expect(
+      exerciseRecommendation({
+        currentEntry: current([], 8),
+        previousEntry: current([[225, 6, true]], 8),
+        beforePreviousEntry: null,
+        muscleGroup: "chest",
+        readiness: readiness(),
+        unit: "lb",
+      }),
+    ).toMatchObject({ action: "maintain", title: "Repeat last session" });
+  });
+
+  it("falls back to beating the session before when no target exists", () => {
+    expect(
+      exerciseRecommendation({
+        currentEntry: current([]),
+        previousEntry: current([[225, 6, true]]),
+        beforePreviousEntry: current([[225, 5, true]]),
+        muscleGroup: "chest",
+        readiness: readiness(),
+        unit: "lb",
+      }),
+    ).toMatchObject({ action: "progress" });
+    expect(
+      exerciseRecommendation({
+        currentEntry: current([]),
+        previousEntry: current([[225, 6, true]]),
+        beforePreviousEntry: null,
+        muscleGroup: "chest",
+        readiness: readiness(),
+        unit: "lb",
+      }),
+    ).toMatchObject({ action: "maintain" });
   });
 });
 

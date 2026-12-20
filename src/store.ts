@@ -1,4 +1,10 @@
 import { create } from "zustand";
+import {
+  DEFAULT_WARMUP_SCHEME,
+  generateWarmups,
+  heaviestWorkingSet,
+} from "./domain";
+import type { WarmupStep } from "./domain";
 import { createSeedExercises } from "./seed";
 import { DEFAULT_ACCENT_ID, getAccentPreset } from "./theme";
 import type {
@@ -6,9 +12,11 @@ import type {
   Exercise,
   Folder,
   MuscleGroup,
+  ReadinessCheckIn,
   Session,
   SessionExercise,
   SetEntry,
+  SetType,
   TemplateExercise,
   TemplateSet,
   TemplateWorkout,
@@ -23,6 +31,32 @@ function todayKey(): string {
   return `${now.getFullYear()}-${month}-${day}`;
 }
 
+/** Rebuild warmup sets from the heaviest working set, preserving reps/done by order. */
+function syncAutoWarmups(
+  entry: SessionExercise,
+  scheme: WarmupStep[],
+): SessionExercise {
+  if (!entry.autoWarmups) return entry;
+  const heaviest = heaviestWorkingSet(entry.sets);
+  if (!heaviest) return entry;
+  const generated = generateWarmups(heaviest.weight, heaviest.unit, scheme);
+  const oldWarmups = entry.sets.filter((s) => s.type === "warmup");
+  const warmups: SetEntry[] = generated.map((g, i) => {
+    const old = oldWarmups[i];
+    return {
+      id: old?.id ?? uid(),
+      weight: g.weight,
+      unit: g.unit,
+      reps: old?.reps ?? 0,
+      done: old?.done ?? false,
+      type: "warmup",
+      targetReps: g.targetReps,
+    };
+  });
+  const working = entry.sets.filter((s) => s.type !== "warmup");
+  return { ...entry, sets: [...warmups, ...working] };
+}
+
 interface AppState {
   exercises: Exercise[];
   sessions: Session[];
@@ -30,6 +64,7 @@ interface AppState {
   unit: Unit;
   accentId: string;
   roundedCorners: boolean;
+  warmupScheme: WarmupStep[];
   bodyweightEntries: BodyweightEntry[];
   folders: Folder[];
   templateWorkouts: TemplateWorkout[];
@@ -42,26 +77,37 @@ interface AppState {
   startSession: (startedAt?: number) => string;
   addExerciseToSession: (sessionId: string, exerciseId: string) => void;
   removeExerciseFromSession: (sessionId: string, sessionExerciseId: string) => void;
-  addSet: (sessionId: string, sessionExerciseId: string, warmup?: boolean) => void;
+  addSet: (
+    sessionId: string,
+    sessionExerciseId: string,
+    type?: SetType,
+  ) => void;
   updateSet: (
     sessionId: string,
     sessionExerciseId: string,
     setId: string,
-    patch: Partial<Pick<SetEntry, "weight" | "unit" | "reps" | "done" | "warmup">>,
+    patch: Partial<
+      Pick<SetEntry, "weight" | "unit" | "reps" | "done" | "type" | "jointPain">
+    >,
   ) => void;
   removeSet: (sessionId: string, sessionExerciseId: string, setId: string) => void;
   updateSessionExercise: (
     sessionId: string,
     sessionExerciseId: string,
     patch: Partial<
-      Pick<SessionExercise, "machineBrand" | "notes" | "targetRepMin" | "targetRepMax">
+      Pick<
+        SessionExercise,
+        "machineBrand" | "notes" | "targetRepMin" | "targetRepMax" | "autoWarmups"
+      >
     >,
   ) => void;
+  setReadiness: (sessionId: string, readiness: ReadinessCheckIn) => void;
   finishSession: (sessionId: string) => void;
   discardSession: (sessionId: string) => void;
   setUnit: (unit: Unit) => void;
   setAccent: (id: string) => void;
   setRoundedCorners: (rounded: boolean) => void;
+  setWarmupScheme: (scheme: WarmupStep[]) => void;
   logBodyweight: (weight: number, unit: Unit) => void;
 
   addFolder: (name: string) => string;
@@ -75,13 +121,13 @@ interface AppState {
   addSetToTemplate: (
     templateId: string,
     templateExerciseId: string,
-    warmup?: boolean,
+    type?: SetType,
   ) => void;
   updateTemplateSet: (
     templateId: string,
     templateExerciseId: string,
     setId: string,
-    patch: Partial<Pick<TemplateSet, "weight" | "unit" | "warmup">>,
+    patch: Partial<Pick<TemplateSet, "weight" | "unit" | "type">>,
   ) => void;
   updateTemplateExercise: (
     templateId: string,
@@ -89,7 +135,12 @@ interface AppState {
     patch: Partial<
       Pick<
         TemplateExercise,
-        "machineBrand" | "notes" | "repMin" | "repMax" | "restSeconds"
+        | "machineBrand"
+        | "notes"
+        | "repMin"
+        | "repMax"
+        | "restSeconds"
+        | "autoWarmups"
       >
     >,
   ) => void;
@@ -108,6 +159,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   unit: "lb",
   accentId: DEFAULT_ACCENT_ID,
   roundedCorners: false,
+  warmupScheme: DEFAULT_WARMUP_SCHEME.map((s) => ({ ...s })),
   bodyweightEntries: [],
   folders: [],
   templateWorkouts: [],
@@ -171,7 +223,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       ),
     })),
 
-  addSet: (sessionId, sessionExerciseId, warmup) =>
+  addSet: (sessionId, sessionExerciseId, type) =>
     set((state) => ({
       sessions: state.sessions.map((session) =>
         session.id === sessionId
@@ -189,7 +241,7 @@ export const useAppStore = create<AppState>((set, get) => ({
                           unit: state.unit,
                           reps: 0,
                           done: false,
-                          warmup: warmup ?? false,
+                          type: type ?? "working",
                         },
                       ],
                     }
@@ -206,16 +258,28 @@ export const useAppStore = create<AppState>((set, get) => ({
         session.id === sessionId
           ? {
               ...session,
-              exercises: session.exercises.map((entry) =>
-                entry.id === sessionExerciseId
-                  ? {
-                      ...entry,
-                      sets: entry.sets.map((s) =>
-                        s.id === setId ? { ...s, ...patch } : s,
-                      ),
-                    }
-                  : entry,
-              ),
+              exercises: session.exercises.map((entry) => {
+                if (entry.id !== sessionExerciseId) return entry;
+                const target = entry.sets.find((s) => s.id === setId);
+                let next: SessionExercise = {
+                  ...entry,
+                  sets: entry.sets.map((s) =>
+                    s.id === setId ? { ...s, ...patch } : s,
+                  ),
+                };
+                const touchesWorking =
+                  patch.weight !== undefined ||
+                  patch.unit !== undefined ||
+                  patch.type !== undefined;
+                if (
+                  entry.autoWarmups &&
+                  touchesWorking &&
+                  (target?.type !== "warmup" || patch.type !== undefined)
+                ) {
+                  next = syncAutoWarmups(next, state.warmupScheme);
+                }
+                return next;
+              }),
             }
           : session,
       ),
@@ -227,14 +291,17 @@ export const useAppStore = create<AppState>((set, get) => ({
         session.id === sessionId
           ? {
               ...session,
-              exercises: session.exercises.map((entry) =>
-                entry.id === sessionExerciseId
-                  ? {
-                      ...entry,
-                      sets: entry.sets.filter((s) => s.id !== setId),
-                    }
-                  : entry,
-              ),
+              exercises: session.exercises.map((entry) => {
+                if (entry.id !== sessionExerciseId) return entry;
+                const removed = entry.sets.find((s) => s.id === setId);
+                const next: SessionExercise = {
+                  ...entry,
+                  sets: entry.sets.filter((s) => s.id !== setId),
+                };
+                return entry.autoWarmups && removed?.type !== "warmup"
+                  ? syncAutoWarmups(next, state.warmupScheme)
+                  : next;
+              }),
             }
           : session,
       ),
@@ -246,11 +313,30 @@ export const useAppStore = create<AppState>((set, get) => ({
         session.id === sessionId
           ? {
               ...session,
-              exercises: session.exercises.map((entry) =>
-                entry.id === sessionExerciseId ? { ...entry, ...patch } : entry,
-              ),
+              exercises: session.exercises.map((entry) => {
+                if (entry.id !== sessionExerciseId) return entry;
+                let next: SessionExercise = { ...entry, ...patch };
+                if (patch.autoWarmups && !entry.autoWarmups) {
+                  next = syncAutoWarmups(next, state.warmupScheme);
+                } else if (patch.autoWarmups === false && entry.autoWarmups) {
+                  next = {
+                    ...next,
+                    sets: next.sets.map((s) =>
+                      s.type === "warmup" ? { ...s, targetReps: undefined } : s,
+                    ),
+                  };
+                }
+                return next;
+              }),
             }
           : session,
+      ),
+    })),
+
+  setReadiness: (sessionId, readiness) =>
+    set((state) => ({
+      sessions: state.sessions.map((session) =>
+        session.id === sessionId ? { ...session, readiness } : session,
       ),
     })),
 
@@ -280,6 +366,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   setRoundedCorners: (rounded) => set({ roundedCorners: rounded }),
+
+  setWarmupScheme: (scheme) => set({ warmupScheme: scheme }),
 
   logBodyweight: (weight, unit) => {
     if (!Number.isFinite(weight) || weight <= 0) return;
@@ -363,7 +451,7 @@ export const useAppStore = create<AppState>((set, get) => ({
                 {
                   id: uid(),
                   exerciseId,
-                  sets: [{ id: uid(), weight: 0, unit: state.unit }],
+                  sets: [{ id: uid(), weight: 0, unit: state.unit, type: "working" }],
                 },
               ],
             }
@@ -383,7 +471,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       ),
     })),
 
-  addSetToTemplate: (templateId, templateExerciseId, warmup) =>
+  addSetToTemplate: (templateId, templateExerciseId, type) =>
     set((state) => ({
       templateWorkouts: state.templateWorkouts.map((w) =>
         w.id === templateId
@@ -399,7 +487,7 @@ export const useAppStore = create<AppState>((set, get) => ({
                           id: uid(),
                           weight: 0,
                           unit: state.unit,
-                          warmup: warmup ?? false,
+                          type: type ?? "working",
                         },
                       ],
                     }
@@ -466,30 +554,40 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   startSessionFromTemplate: (templateId) => {
     const template = get().templateWorkouts.find((w) => w.id === templateId);
+    const scheme = get().warmupScheme;
     const id = uid();
-    const session: Session = {
-      id,
-      startedAt: Date.now(),
-      endedAt: null,
-      exercises:
-        template?.exercises.map((entry) => ({
+    const exercises: SessionExercise[] =
+      template?.exercises.map((entry) => {
+        const mapped: SessionExercise = {
           id: uid(),
           exerciseId: entry.exerciseId,
           machineBrand: entry.machineBrand ?? "",
           notes: entry.notes ?? "",
-          targetRepMin: entry.repMin && entry.repMin > 0 ? entry.repMin : undefined,
-          targetRepMax: entry.repMax && entry.repMax > 0 ? entry.repMax : undefined,
+          targetRepMin:
+            entry.repMin && entry.repMin > 0 ? entry.repMin : undefined,
+          targetRepMax:
+            entry.repMax && entry.repMax > 0 ? entry.repMax : undefined,
           restSeconds:
-            entry.restSeconds && entry.restSeconds > 0 ? entry.restSeconds : undefined,
+            entry.restSeconds && entry.restSeconds > 0
+              ? entry.restSeconds
+              : undefined,
+          autoWarmups: entry.autoWarmups,
           sets: entry.sets.map((s) => ({
             id: uid(),
             weight: s.weight,
             unit: s.unit,
             reps: 0,
             done: false,
-            warmup: s.warmup ?? false,
+            type: s.type ?? "working",
           })),
-        })) ?? [],
+        };
+        return mapped.autoWarmups ? syncAutoWarmups(mapped, scheme) : mapped;
+      }) ?? [];
+    const session: Session = {
+      id,
+      startedAt: Date.now(),
+      endedAt: null,
+      exercises,
     };
     set((state) => ({
       sessions: [session, ...state.sessions],

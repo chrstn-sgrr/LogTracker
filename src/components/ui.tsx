@@ -20,6 +20,34 @@ export function Card({
   );
 }
 
+/** Centered modal panel with a close button, used for pickers and check-ins. */
+export function Sheet({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <View className="flex-1 items-center justify-center p-4">
+        <Pressable className="absolute inset-0 bg-black/70" onPress={onClose} />
+        <View className="w-full max-w-sm rounded-2xl border border-line bg-surface p-5">
+          <View className="flex-row items-center justify-between">
+            <Text className="text-lg font-bold tracking-tight text-zinc-50">
+              {title}
+            </Text>
+            <IconButton icon="close" size="sm" onPress={onClose} />
+          </View>
+          {children}
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 export function EmptyState({
   icon,
   message,
@@ -144,12 +172,14 @@ export function IconButton({
   size = "md",
   active = false,
   dim = false,
+  label,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   onPress: () => void;
   size?: "md" | "sm";
   active?: boolean;
   dim?: boolean;
+  label?: string;
 }) {
   const box = size === "md" ? "h-11 w-11" : "h-10 w-10";
   const face = active
@@ -161,6 +191,8 @@ export function IconButton({
   return (
     <Pressable
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
       className={`${box} items-center justify-center rounded-full border ${face}`}
     >
       <Ionicons name={icon} size={size === "md" ? 18 : 16} color={color} />

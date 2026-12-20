@@ -1,8 +1,13 @@
 import { useState } from "react";
-import type { ReactNode } from "react";
-import { Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import type { Exercise, SessionExercise, SetEntry, Unit } from "@/types";
+import type {
+  Exercise,
+  SessionExercise,
+  SetEntry,
+  SetType,
+  Unit,
+} from "@/types";
 import type { SetHighlights, SetProgress } from "@/domain";
 import {
   DEFAULT_REST_SECONDS,
@@ -12,7 +17,7 @@ import {
   matchingPrevSet,
   setHighlights,
 } from "@/domain";
-import { IconButton, Label, Muted, Segmented, Title } from "@/components/ui";
+import { IconButton, Label, Muted, Segmented, Sheet, Title } from "@/components/ui";
 import { useAppStore } from "@/store";
 import { getAccentPreset } from "@/theme";
 
@@ -22,38 +27,85 @@ export interface ExerciseMetaPatch {
   targetRepMin?: number;
   targetRepMax?: number;
   restSeconds?: number;
+  autoWarmups?: boolean;
 }
 
 const UNITS: readonly Unit[] = ["lb", "kg"];
 
-function Sheet({
-  title,
-  onClose,
-  children,
-}: {
-  title: string;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <View className="flex-1 items-center justify-center p-4">
-        <Pressable
-          className="absolute inset-0 bg-black/70"
-          onPress={onClose}
-        />
-        <View className="w-full max-w-sm rounded-2xl border border-line bg-surface p-5">
-          <View className="flex-row items-center justify-between">
-            <Text className="text-lg font-bold tracking-tight text-zinc-50">
-              {title}
-            </Text>
-            <IconButton icon="close" size="sm" onPress={onClose} />
-          </View>
-          {children}
-        </View>
-      </View>
-    </Modal>
-  );
+const SET_TYPE_OPTIONS: {
+  value: SetType;
+  label: string;
+  description: string;
+}[] = [
+  { value: "working", label: "Working set", description: "Standard working set" },
+  {
+    value: "warmup",
+    label: "Warmup",
+    description: "Excluded from volume and progression",
+  },
+  {
+    value: "dropset",
+    label: "Drop set",
+    description: "Lighter set right after a working set",
+  },
+  { value: "amrap", label: "AMRAP", description: "As many reps as possible" },
+  { value: "failure", label: "Failure", description: "Taken to muscular failure" },
+  {
+    value: "backoff",
+    label: "Back off set",
+    description: "Lighter working set after the top set",
+  },
+];
+
+function setTypeBadge(type: SetType): string | null {
+  switch (type) {
+    case "warmup":
+      return "W";
+    case "dropset":
+      return "D";
+    case "amrap":
+      return "A";
+    case "failure":
+      return "F";
+    case "backoff":
+      return "B";
+    default:
+      return null;
+  }
+}
+
+function setTypeColor(type: SetType): string {
+  switch (type) {
+    case "warmup":
+      return "text-sky-400";
+    case "dropset":
+      return "text-orange-400";
+    case "amrap":
+      return "text-teal-400";
+    case "failure":
+      return "text-red-400";
+    case "backoff":
+      return "text-pink-400";
+    default:
+      return "text-zinc-600";
+  }
+}
+
+function setTypeBadgeBg(type: SetType): string {
+  switch (type) {
+    case "warmup":
+      return "bg-sky-400/15";
+    case "dropset":
+      return "bg-orange-400/15";
+    case "amrap":
+      return "bg-teal-400/15";
+    case "failure":
+      return "bg-red-400/15";
+    case "backoff":
+      return "bg-pink-400/15";
+    default:
+      return "";
+  }
 }
 
 function WeightSheet({
@@ -159,6 +211,60 @@ function PickerField({
   );
 }
 
+function TypeSheet({
+  value,
+  onSelect,
+  onClose,
+}: {
+  value: SetType;
+  onSelect: (type: SetType) => void;
+  onClose: () => void;
+}) {
+  const accentHex = getAccentPreset(useAppStore((s) => s.accentId)).hex;
+  return (
+    <Sheet title="Set type" onClose={onClose}>
+      <ScrollView
+        className="mt-3 max-h-96"
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <View className="gap-1">
+          {SET_TYPE_OPTIONS.map((option) => {
+            const selected = option.value === value;
+            return (
+              <Pressable
+                key={option.value}
+                onPress={() => onSelect(option.value)}
+                className={`flex-row items-center justify-between rounded-xl px-3 py-2.5 ${
+                  selected ? "bg-white/[0.08]" : "active:bg-zinc-800"
+                }`}
+              >
+                <View className="flex-1 pr-2">
+                  <Text
+                    className={`text-sm ${
+                      selected
+                        ? "font-bold text-zinc-50"
+                        : "font-semibold text-zinc-200"
+                    }`}
+                  >
+                    {option.label}
+                  </Text>
+                  <Text className="text-xs text-zinc-500">
+                    {option.description}
+                  </Text>
+                </View>
+                {selected && (
+                  <Ionicons name="checkmark" size={16} color={accentHex} />
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
+      </ScrollView>
+    </Sheet>
+  );
+}
+
 function RestSheet({
   value,
   onSelect,
@@ -222,13 +328,17 @@ function SetRow({
   pickerUnit?: Unit;
   prevSet?: SetEntry | null;
   onChange?: (
-    patch: Partial<Pick<SetEntry, "weight" | "unit" | "reps" | "done" | "warmup">>,
+    patch: Partial<
+      Pick<SetEntry, "weight" | "unit" | "reps" | "done" | "type" | "jointPain">
+    >,
   ) => void;
   onRemove?: () => void;
 }) {
   // Template editor reuses this card with hideDone: weight only, no reps picker.
   const isTemplate = hideDone;
-  const [picker, setPicker] = useState<"weight" | null>(null);
+  const [picker, setPicker] = useState<"weight" | "type" | null>(null);
+  const setType: SetType = set.type ?? "working";
+  const badge = setTypeBadge(setType);
 
   const rowBorder = index > 0 ? "border-t border-zinc-800/60" : "";
   const highlights: SetHighlights =
@@ -242,17 +352,17 @@ function SetRow({
         <View className="flex-row items-baseline gap-3">
           <Text
             className={`w-8 text-sm font-bold tabular-nums ${
-              set.warmup ? "text-sky-400" : "text-zinc-600"
+              badge ? setTypeColor(setType) : "text-zinc-600"
             }`}
           >
-            {set.warmup ? "W" : index + 1}
+            {badge ?? index + 1}
           </Text>
           <Text className="text-base font-semibold tabular-nums text-zinc-100">
             {formatWeight(set.weight, set.unit)}
           </Text>
           <Text className="text-sm text-zinc-600">×</Text>
           <Text className="text-base font-semibold tabular-nums text-zinc-100">
-            {set.reps}
+            {set.reps > 0 ? set.reps : (set.targetReps ?? set.reps)}
           </Text>
         </View>
         <Text
@@ -268,23 +378,22 @@ function SetRow({
 
   return (
     <>
-      <View className={`flex-row items-center gap-1.5 py-2 ${rowBorder}`}>
+      <View className={`flex-row items-center gap-1 py-2 ${rowBorder}`}>
         <Pressable
-          onPress={() => onChange?.({ warmup: !set.warmup })}
+          onPress={() => setPicker("type")}
           accessibilityRole="button"
-          accessibilityLabel={
-            set.warmup ? "Mark as working set" : "Mark as warmup set"
-          }
-          className={`h-12 w-8 items-center justify-center rounded-lg active:bg-zinc-800 ${
-            set.warmup ? "bg-sky-400/15" : ""
+          accessibilityLabel={`Set type: ${
+            SET_TYPE_OPTIONS.find((o) => o.value === setType)?.label ??
+            "Working set"
           }`}
+          className={`h-12 w-8 items-center justify-center rounded-lg active:bg-zinc-800 ${setTypeBadgeBg(setType)}`}
         >
           <Text
             className={`text-sm font-bold tabular-nums ${
-              set.warmup ? "text-sky-400" : "text-zinc-600"
+              badge ? setTypeColor(setType) : "text-zinc-600"
             }`}
           >
-            {set.warmup ? "W" : index + 1}
+            {badge ?? index + 1}
           </Text>
         </Pressable>
         <PickerField
@@ -299,7 +408,7 @@ function SetRow({
             className={`h-12 min-w-0 flex-1 rounded-xl border px-2.5 text-base text-zinc-50 tabular-nums ${toneFace(highlights.reps)}`}
             value={set.reps > 0 ? String(set.reps) : ""}
             onChangeText={(text) => onChange?.({ reps: parseRepInput(text) })}
-            placeholder="reps"
+            placeholder={set.targetReps ?? "reps"}
             placeholderTextColor="#52525b"
             keyboardType="number-pad"
             inputMode="numeric"
@@ -307,10 +416,32 @@ function SetRow({
           />
         )}
         {!isTemplate && (
+          <Pressable
+            onPress={() => onChange?.({ jointPain: !set.jointPain })}
+            accessibilityRole="button"
+            accessibilityLabel={
+              set.jointPain ? "Joint pain flagged" : "Flag joint pain"
+            }
+            accessibilityState={{ selected: Boolean(set.jointPain) }}
+            className={`h-10 w-8 items-center justify-center rounded-lg border ${
+              set.jointPain
+                ? "border-red-500/50 bg-red-500/15"
+                : "border-transparent"
+            }`}
+          >
+            <Ionicons
+              name={set.jointPain ? "warning" : "warning-outline"}
+              size={16}
+              color={set.jointPain ? "#f87171" : "#52525b"}
+            />
+          </Pressable>
+        )}
+        {!isTemplate && (
           <IconButton
             icon="checkmark"
             size="sm"
             active={set.done}
+            label={set.done ? "Mark set not done" : "Mark set done"}
             onPress={() => onChange?.({ done: !set.done })}
           />
         )}
@@ -318,6 +449,7 @@ function SetRow({
           icon="close"
           size="sm"
           dim
+          label="Remove set"
           onPress={() => onRemove?.()}
         />
       </View>
@@ -346,6 +478,16 @@ function SetRow({
           lockedUnit={isTemplate ? pickerUnit : undefined}
           onSelect={(weight, unit) => {
             onChange?.({ weight, unit });
+            setPicker(null);
+          }}
+          onClose={() => setPicker(null)}
+        />
+      )}
+      {picker === "type" && (
+        <TypeSheet
+          value={setType}
+          onSelect={(type) => {
+            onChange?.({ type });
             setPicker(null);
           }}
           onClose={() => setPicker(null)}
@@ -382,11 +524,13 @@ export function SessionExerciseCard({
   pickerUnit?: Unit;
   onChangeSet?: (
     setId: string,
-    patch: Partial<Pick<SetEntry, "weight" | "unit" | "reps" | "done" | "warmup">>,
+    patch: Partial<
+      Pick<SetEntry, "weight" | "unit" | "reps" | "done" | "type" | "jointPain">
+    >,
   ) => void;
   onChangeMeta?: (patch: ExerciseMetaPatch) => void;
   onRemoveSet?: (setId: string) => void;
-  onAddSet?: (warmup?: boolean) => void;
+  onAddSet?: (type?: SetType) => void;
   onRemoveExercise?: () => void;
 }) {
   const isTemplate = hideDone;
@@ -463,6 +607,17 @@ export function SessionExerciseCard({
           />
         </View>
       )}
+      {editable && onChangeMeta && (
+        <View className="mt-3 flex-row items-center gap-2">
+          <Label>Warmups</Label>
+          <Segmented
+            options={["Manual", "Auto"] as const}
+            value={entry.autoWarmups ? "Auto" : "Manual"}
+            onChange={(value) => onChangeMeta({ autoWarmups: value === "Auto" })}
+            className="flex-1"
+          />
+        </View>
+      )}
       {hasRange && (!editable || !isTemplate) && (
         <Muted className="mt-2">Target: {rangeLabel} reps</Muted>
       )}
@@ -472,7 +627,12 @@ export function SessionExerciseCard({
           <Label>Last time</Label>
           <Text className="mt-1.5 text-sm font-semibold text-zinc-400 tabular-nums">
             {prevPerformance.sets
-              .map((s) => `${formatWeight(s.weight, s.unit)} × ${s.reps}`)
+              .map(
+                (s) =>
+                  `${formatWeight(s.weight, s.unit)} × ${
+                    s.reps > 0 ? s.reps : (s.targetReps ?? s.reps)
+                  }`,
+              )
               .join("   ")}
           </Text>
         </View>
@@ -547,21 +707,32 @@ export function SessionExerciseCard({
       )}
 
       {editable && onAddSet && (
-        <View className="mt-3 flex-row gap-2">
-          <Pressable
-            onPress={() => onAddSet()}
-            className="h-12 flex-1 flex-row items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-700 active:bg-zinc-800"
-          >
-            <Ionicons name="add" size={16} color={accentHex} />
-            <Text className="text-sm font-semibold text-accent">Add set</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => onAddSet(true)}
-            className="h-12 flex-1 flex-row items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-700 active:bg-zinc-800"
-          >
-            <Ionicons name="add" size={16} color={accentHex} />
-            <Text className="text-sm font-semibold text-accent">Add warmup</Text>
-          </Pressable>
+        <View className="mt-3 gap-2">
+          <View className="flex-row gap-2">
+            <Pressable
+              onPress={() => onAddSet("working")}
+              className="h-12 flex-1 flex-row items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-700 active:bg-zinc-800"
+            >
+              <Ionicons name="add" size={16} color={accentHex} />
+              <Text className="text-sm font-semibold text-accent">Add set</Text>
+            </Pressable>
+            {!entry.autoWarmups && (
+              <Pressable
+                onPress={() => onAddSet("warmup")}
+                className="h-12 flex-1 flex-row items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-700 active:bg-zinc-800"
+              >
+                <Ionicons name="add" size={16} color={accentHex} />
+                <Text className="text-sm font-semibold text-accent">
+                  Add warmup
+                </Text>
+              </Pressable>
+            )}
+          </View>
+          {entry.autoWarmups && (
+            <Muted className="text-xs">
+              Warmups auto-generate from your heaviest working set.
+            </Muted>
+          )}
         </View>
       )}
 

@@ -2,16 +2,33 @@ import { useEffect, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SessionExerciseCard } from "@/components/session-exercise-card";
-import { Button, ConfirmDialog, EmptyState, Label, Muted } from "@/components/ui";
+import { ReadinessSheet } from "@/components/readiness-sheet";
+import {
+  Button,
+  Card,
+  ConfirmDialog,
+  EmptyState,
+  Label,
+  Muted,
+  Title,
+} from "@/components/ui";
 import {
   DEFAULT_REST_SECONDS,
+  convertWeight,
+  exerciseRecommendation,
   formatDateTime,
   formatRestDuration,
   formatWeight,
   lastPerformanceFor,
+  matchingPrevSet,
+  progressionIncrement,
+  readinessStatus,
+  roundWarmupWeight,
   sessionVolume,
 } from "@/domain";
+import type { RecommendationAction } from "@/domain";
 import { useAppStore } from "@/store";
+import type { SessionExercise } from "@/types";
 
 export default function WorkoutScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -29,9 +46,11 @@ export default function WorkoutScreen() {
   const removeSet = useAppStore((s) => s.removeSet);
   const finishSession = useAppStore((s) => s.finishSession);
   const discardSession = useAppStore((s) => s.discardSession);
+  const setReadiness = useAppStore((s) => s.setReadiness);
 
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   const [confirmFinishOpen, setConfirmFinishOpen] = useState(false);
+  const [readinessOpen, setReadinessOpen] = useState(false);
   const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
   const [restRemaining, setRestRemaining] = useState(0);
 
@@ -69,8 +88,131 @@ export default function WorkoutScreen() {
   const exerciseById = (exerciseId: string) =>
     exercises.find((e) => e.id === exerciseId);
 
-  const markDone = (sessionId: string, sessionExerciseId: string, setId: string, patch: Parameters<typeof updateSet>[3]) => {
-    updateSet(sessionId, sessionExerciseId, setId, patch);
+  const readiness = session.readiness ?? null;
+  const readinessState = readinessStatus(readiness);
+  const readinessLabel =
+    readinessState === "ready"
+      ? "Ready"
+      : readinessState === "reduced"
+        ? "Reduced readiness"
+        : readinessState === "low"
+          ? "Low readiness"
+          : "Not checked in";
+  const readinessColor =
+    readinessState === "ready"
+      ? "text-accent"
+      : readinessState === "reduced"
+        ? "text-amber-400"
+        : readinessState === "low"
+          ? "text-red-400"
+          : "text-zinc-50";
+  const readinessSummary = readiness
+    ? [
+        `Sleep ${readiness.sleep}`,
+        readiness.soreness === "none"
+          ? "No soreness"
+          : `${readiness.soreness} soreness${
+              readiness.soreMuscles.length
+                ? ` (${readiness.soreMuscles.join(", ")})`
+                : ""
+            }`,
+        `Nutrition ${readiness.nutrition}`,
+        `Pre-workout ${readiness.preWorkoutMeal ? "yes" : "no"}`,
+        `Stress ${readiness.stress}`,
+      ].join(" · ")
+    : null;
+
+  const recommendations = session.exercises.map((entry) => {
+    const previousEntry = lastPerformanceFor(
+      entry.exerciseId,
+      sessions,
+      session.startedAt,
+      entry.machineBrand,
+    );
+    const previousSession = previousEntry
+      ? sessions.find((s) =>
+          s.exercises.some((e) => e.id === previousEntry.id),
+        )
+      : null;
+    const beforePreviousEntry = previousSession
+      ? lastPerformanceFor(
+          entry.exerciseId,
+          sessions,
+          previousSession.startedAt,
+          entry.machineBrand,
+        )
+      : null;
+    const exercise = exerciseById(entry.exerciseId);
+    return {
+      entry,
+      exercise,
+      previousEntry,
+      recommendation: exerciseRecommendation({
+        currentEntry: entry,
+        previousEntry,
+        beforePreviousEntry,
+        muscleGroup: exercise?.muscleGroup,
+        readiness,
+        unit,
+      }),
+    };
+  });
+
+  const applyRecommendation = (
+    entry: SessionExercise,
+    action: RecommendationAction,
+    previousEntry: SessionExercise | null,
+  ) => {
+    const working = entry.sets
+      .map((set, index) => ({ set, index }))
+      .filter(({ set }) => set.type !== "warmup");
+    const muscleGroup = exerciseById(entry.exerciseId)?.muscleGroup;
+    const baseWeight = (set: SessionExercise["sets"][number], index: number) => {
+      if (set.weight > 0) return set.weight;
+      const prevSet = previousEntry
+        ? matchingPrevSet(entry.sets, index, previousEntry.sets)
+        : null;
+      return prevSet ? convertWeight(prevSet.weight, prevSet.unit, set.unit) : 0;
+    };
+
+    if (action === "progress") {
+      if (!previousEntry) return;
+      for (const { set, index } of working) {
+        const base = baseWeight(set, index);
+        if (base > 0) {
+          updateSet(session.id, entry.id, set.id, {
+            weight: base + progressionIncrement(muscleGroup, set.unit),
+          });
+        }
+      }
+      return;
+    }
+
+    if (action === "maintain") {
+      if (!previousEntry) return;
+      for (const { set, index } of working) {
+        const prevSet = matchingPrevSet(entry.sets, index, previousEntry.sets);
+        if (prevSet) {
+          updateSet(session.id, entry.id, set.id, {
+            weight: prevSet.weight,
+            unit: prevSet.unit,
+          });
+        }
+      }
+      return;
+    }
+
+    for (const { set, index } of working) {
+      const base = baseWeight(set, index);
+      if (base > 0) {
+        updateSet(session.id, entry.id, set.id, {
+          weight: roundWarmupWeight(base * 0.9, set.unit),
+        });
+      }
+    }
+    if (working.length > 1) {
+      removeSet(session.id, entry.id, working[working.length - 1].set.id);
+    }
   };
 
   return (
@@ -85,6 +227,65 @@ export default function WorkoutScreen() {
             <Label>volume</Label>
           </View>
         </View>
+
+        <Card>
+          <View className="flex-row items-start justify-between gap-3">
+            <View className="flex-1">
+              <Label>Readiness</Label>
+              <Title className={`mt-1 ${readinessColor}`}>
+                {readinessLabel}
+              </Title>
+              <Muted className="mt-1 text-xs">
+                {readinessSummary ??
+                  "Check in to tailor today's session."}
+              </Muted>
+            </View>
+            <Button
+              title={readiness ? "Edit" : "Check in"}
+              size="sm"
+              variant={readiness ? "secondary" : "primary"}
+              onPress={() => setReadinessOpen(true)}
+            />
+          </View>
+        </Card>
+
+        {session.exercises.length > 0 && (
+          <Card>
+            <Label>Today&apos;s recommendations</Label>
+            {recommendations.map(
+              ({ entry, exercise, previousEntry, recommendation }) => (
+                <View
+                  key={entry.id}
+                  className="mt-3 flex-row items-center justify-between gap-3"
+                >
+                  <View className="flex-1">
+                    <Text className="text-sm font-semibold text-zinc-100">
+                      {exercise?.name ?? "Unknown exercise"}
+                    </Text>
+                    <Text className="mt-0.5 text-xs text-zinc-400">
+                      {recommendation.title}. {recommendation.detail}
+                    </Text>
+                  </View>
+                  {recommendation.action &&
+                    (previousEntry || recommendation.action === "reduce") && (
+                      <Button
+                        title="Apply"
+                        size="sm"
+                        variant="secondary"
+                        onPress={() =>
+                          applyRecommendation(
+                            entry,
+                            recommendation.action!,
+                            previousEntry,
+                          )
+                        }
+                      />
+                    )}
+                </View>
+              ),
+            )}
+          </Card>
+        )}
 
         {restEndsAt !== null && (
           <View className="rounded-2xl border border-accent/30 bg-accent/10 p-4">
@@ -132,13 +333,13 @@ export default function WorkoutScreen() {
                 setRestEndsAt(Date.now() + restSeconds * 1000);
                 setRestRemaining(restSeconds);
               }
-              markDone(session.id, entry.id, setId, patch);
+              updateSet(session.id, entry.id, setId, patch);
             }}
             onChangeMeta={(patch) =>
               updateSessionExercise(session.id, entry.id, patch)
             }
             onRemoveSet={(setId) => removeSet(session.id, entry.id, setId)}
-            onAddSet={(warmup) => addSet(session.id, entry.id, warmup)}
+            onAddSet={(type) => addSet(session.id, entry.id, type)}
             onRemoveExercise={() =>
               removeExerciseFromSession(session.id, entry.id)
             }
@@ -175,6 +376,14 @@ export default function WorkoutScreen() {
           />
         </View>
       </ScrollView>
+
+      {readinessOpen && (
+        <ReadinessSheet
+          value={session.readiness ?? null}
+          onSave={(readiness) => setReadiness(session.id, readiness)}
+          onClose={() => setReadinessOpen(false)}
+        />
+      )}
 
       <ConfirmDialog
         visible={confirmFinishOpen}

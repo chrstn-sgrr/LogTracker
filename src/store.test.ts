@@ -9,6 +9,11 @@ describe("preset workouts", () => {
       activeSessionId: null,
       unit: "lb",
       accentId: "lime",
+      roundedCorners: false,
+      warmupScheme: [
+        { percent: 50, reps: "6-10" },
+        { percent: 80, reps: "2-6" },
+      ],
       bodyweightEntries: [],
       folders: [],
       templateWorkouts: [],
@@ -66,23 +71,139 @@ describe("preset workouts", () => {
     const templateExerciseId = useAppStore
       .getState()
       .templateWorkouts.find((w) => w.id === workoutId)!.exercises[0].id;
-    store.addSetToTemplate(workoutId, templateExerciseId, true);
+    store.addSetToTemplate(workoutId, templateExerciseId, "warmup");
     const sets = useAppStore
       .getState()
       .templateWorkouts.find((w) => w.id === workoutId)!.exercises[0].sets;
-    expect(sets.map((s) => Boolean(s.warmup))).toEqual([false, true]);
+    expect(sets.map((s) => s.type)).toEqual(["working", "warmup"]);
 
     store.updateTemplateSet(workoutId, templateExerciseId, sets[0].id, {
-      warmup: true,
+      type: "warmup",
     });
     const sessionId = store.startSessionFromTemplate(workoutId);
     const session = useAppStore
       .getState()
       .sessions.find((s) => s.id === sessionId)!;
-    expect(session.exercises[0].sets.map((s) => Boolean(s.warmup))).toEqual([
-      true,
-      true,
+    expect(session.exercises[0].sets.map((s) => s.type)).toEqual([
+      "warmup",
+      "warmup",
     ]);
+  });
+
+  it("generates and updates auto warmups from the heaviest working set", () => {
+    const store = useAppStore.getState();
+    store.addCustomExercise("Bench Press", "chest");
+    const exerciseId = useAppStore.getState().exercises[0].id;
+    const sessionId = store.startSession();
+    store.addExerciseToSession(sessionId, exerciseId);
+    const sessionExerciseId = useAppStore
+      .getState()
+      .sessions.find((s) => s.id === sessionId)!.exercises[0].id;
+    const sessionExercise = () =>
+      useAppStore
+        .getState()
+        .sessions.find((s) => s.id === sessionId)!.exercises[0];
+
+    store.addSet(sessionId, sessionExerciseId, "working");
+    const workingSetId = sessionExercise().sets[0].id;
+    store.updateSessionExercise(sessionId, sessionExerciseId, {
+      autoWarmups: true,
+    });
+    store.updateSet(sessionId, sessionExerciseId, workingSetId, {
+      weight: 225,
+      unit: "lb",
+      reps: 5,
+    });
+
+    let sets = sessionExercise().sets;
+    expect(sets.map((s) => s.type)).toEqual(["warmup", "warmup", "working"]);
+    expect(sets.slice(0, 2)).toMatchObject([
+      { weight: 115, unit: "lb", targetReps: "6-10" },
+      { weight: 180, unit: "lb", targetReps: "2-6" },
+    ]);
+
+    store.addSet(sessionId, sessionExerciseId, "backoff");
+    const backoffId = sessionExercise().sets.at(-1)!.id;
+    store.updateSet(sessionId, sessionExerciseId, backoffId, {
+      weight: 250,
+      unit: "lb",
+      reps: 5,
+    });
+    sets = sessionExercise().sets;
+    expect(sets.slice(0, 2).map((s) => s.weight)).toEqual([125, 200]);
+
+    store.updateSessionExercise(sessionId, sessionExerciseId, {
+      autoWarmups: false,
+    });
+    expect(
+      sessionExercise()
+        .sets.filter((s) => s.type === "warmup")
+        .every((s) => s.targetReps === undefined),
+    ).toBe(true);
+  });
+
+  it("generates auto warmups when starting a template session", () => {
+    const store = useAppStore.getState();
+    store.addCustomExercise("Bench Press", "chest");
+    const exerciseId = useAppStore.getState().exercises[0].id;
+    const folderId = store.addFolder("Push");
+    const workoutId = store.addTemplateWorkout(folderId, "Day 1");
+    store.addExerciseToTemplate(workoutId, exerciseId);
+    const templateExerciseId = useAppStore
+      .getState()
+      .templateWorkouts.find((w) => w.id === workoutId)!.exercises[0].id;
+    const templateSetId = useAppStore
+      .getState()
+      .templateWorkouts.find((w) => w.id === workoutId)!.exercises[0].sets[0]
+      .id;
+    store.updateTemplateSet(workoutId, templateExerciseId, templateSetId, {
+      weight: 225,
+    });
+    store.updateTemplateExercise(workoutId, templateExerciseId, {
+      autoWarmups: true,
+    });
+
+    const sessionId = store.startSessionFromTemplate(workoutId);
+    const session = useAppStore
+      .getState()
+      .sessions.find((s) => s.id === sessionId)!;
+    expect(session.exercises[0].autoWarmups).toBe(true);
+    expect(session.exercises[0].sets).toMatchObject([
+      { type: "warmup", weight: 115, unit: "lb", targetReps: "6-10" },
+      { type: "warmup", weight: 180, unit: "lb", targetReps: "2-6" },
+      { type: "working", weight: 225, unit: "lb" },
+    ]);
+  });
+
+  it("stores readiness and joint pain flags", () => {
+    const store = useAppStore.getState();
+    store.addCustomExercise("Bench Press", "chest");
+    const exerciseId = useAppStore.getState().exercises[0].id;
+    const sessionId = store.startSession();
+    store.addExerciseToSession(sessionId, exerciseId);
+    const sessionExerciseId = useAppStore
+      .getState()
+      .sessions.find((s) => s.id === sessionId)!.exercises[0].id;
+    store.addSet(sessionId, sessionExerciseId);
+    const setId = useAppStore
+      .getState()
+      .sessions.find((s) => s.id === sessionId)!.exercises[0].sets[0].id;
+
+    store.updateSet(sessionId, sessionExerciseId, setId, { jointPain: true });
+    store.setReadiness(sessionId, {
+      sleep: "good",
+      soreness: "none",
+      soreMuscles: [],
+      nutrition: "met",
+      preWorkoutMeal: true,
+      stress: "low",
+    });
+
+    const session = useAppStore
+      .getState()
+      .sessions.find((s) => s.id === sessionId)!;
+    expect(session.exercises[0].sets[0].jointPain).toBe(true);
+    expect(session.readiness?.sleep).toBe("good");
   });
 
   it("snapshots brand, notes, and rep range from template into the session", () => {

@@ -2,6 +2,7 @@ import { MUSCLE_GROUPS } from "./types";
 import type {
   Exercise,
   MuscleGroup,
+  ReadinessCheckIn,
   SetEntry,
   Session,
   SessionExercise,
@@ -58,12 +59,12 @@ export interface SetHighlights {
  * sets highlight whichever boxes changed (both when identical).
  */
 export function setHighlights(
-  current: Pick<SetEntry, "weight" | "unit" | "reps" | "warmup">,
-  previous: Pick<SetEntry, "weight" | "unit" | "reps" | "warmup">,
+  current: Pick<SetEntry, "weight" | "unit" | "reps" | "type">,
+  previous: Pick<SetEntry, "weight" | "unit" | "reps" | "type">,
 ): SetHighlights {
   if (
-    current.warmup ||
-    previous.warmup ||
+    current.type === "warmup" ||
+    previous.type === "warmup" ||
     current.weight <= 0 ||
     current.reps <= 0 ||
     previous.weight <= 0 ||
@@ -107,11 +108,12 @@ export function matchingPrevSet(
 ): SetEntry | null {
   const current = currentSets[index];
   if (!current || !previousSets) return null;
-  const kind = Boolean(current.warmup);
+  const isWarmup = (s: SetEntry) => s.type === "warmup";
+  const kind = isWarmup(current);
   const order =
-    currentSets.slice(0, index + 1).filter((s) => Boolean(s.warmup) === kind)
+    currentSets.slice(0, index + 1).filter((s) => isWarmup(s) === kind)
       .length - 1;
-  const matches = previousSets.filter((s) => Boolean(s.warmup) === kind);
+  const matches = previousSets.filter((s) => isWarmup(s) === kind);
   return matches[order] ?? null;
 }
 
@@ -120,7 +122,7 @@ export function sessionVolume(session: Session, unit: Unit): number {
   let volume = 0;
   for (const entry of session.exercises) {
     for (const set of entry.sets) {
-      if (set.done && !set.warmup) {
+      if (set.done && set.type !== "warmup") {
         volume += convertWeight(set.weight, set.unit, unit) * set.reps;
       }
     }
@@ -142,6 +144,220 @@ export function formatWeight(weight: number, unit: Unit): string {
 }
 
 export const DEFAULT_REST_SECONDS = 90;
+
+export interface WarmupStep {
+  percent: number;
+  reps: string;
+}
+
+export const DEFAULT_WARMUP_SCHEME: WarmupStep[] = [
+  { percent: 50, reps: "6-10" },
+  { percent: 80, reps: "2-6" },
+];
+
+export function roundWarmupWeight(weight: number, unit: Unit): number {
+  const step = unit === "lb" ? 5 : 2.5;
+  return Math.max(step, Math.round(weight / step) * step);
+}
+
+export interface GeneratedWarmup {
+  weight: number;
+  unit: Unit;
+  targetReps?: string;
+}
+
+/** Generate warmup sets from a working weight and scheme, rounded to plates. */
+export function generateWarmups(
+  workingWeight: number,
+  unit: Unit,
+  scheme: WarmupStep[],
+): GeneratedWarmup[] {
+  if (workingWeight <= 0) return [];
+  return scheme
+    .filter((s) => Number.isFinite(s.percent) && s.percent > 0)
+    .map((s) => ({
+      weight: roundWarmupWeight((workingWeight * s.percent) / 100, unit),
+      unit,
+      targetReps: s.reps.trim() || undefined,
+    }));
+}
+
+/** Heaviest non-warmup set with a positive weight. */
+export function heaviestWorkingSet<
+  T extends Pick<SetEntry, "weight" | "unit" | "type">,
+>(sets: T[]): T | null {
+  let best: T | null = null;
+  for (const set of sets) {
+    if (set.type === "warmup" || set.weight <= 0) continue;
+    if (
+      !best ||
+      convertWeight(set.weight, set.unit, best.unit) > best.weight
+    ) {
+      best = set;
+    }
+  }
+  return best;
+}
+
+export function readinessScore(
+  readiness: ReadinessCheckIn | null | undefined,
+): number | null {
+  if (!readiness) return null;
+  let score = 0;
+  score += readiness.sleep === "poor" ? -2 : readiness.sleep === "good" ? 1 : 0;
+  score +=
+    readiness.soreness === "severe" ? -2 : readiness.soreness === "mild" ? -1 : 0;
+  score +=
+    readiness.nutrition === "missed"
+      ? -2
+      : readiness.nutrition === "partial"
+        ? -1
+        : 0;
+  score += readiness.preWorkoutMeal ? 0 : -1;
+  score += readiness.stress === "high" ? -1 : 0;
+  return score;
+}
+
+export type ReadinessStatus = "ready" | "reduced" | "low" | "unknown";
+
+export function readinessStatus(
+  readiness: ReadinessCheckIn | null | undefined,
+): ReadinessStatus {
+  const score = readinessScore(readiness);
+  if (score === null) return "unknown";
+  if (score >= 0) return "ready";
+  if (score >= -2) return "reduced";
+  return "low";
+}
+
+export function progressionIncrement(
+  muscleGroup: MuscleGroup | undefined,
+  unit: Unit,
+): number {
+  const lower = muscleGroup === "legs";
+  return unit === "lb" ? (lower ? 10 : 5) : lower ? 5 : 2.5;
+}
+
+export type RecommendationAction = "progress" | "maintain" | "reduce";
+
+export interface ExerciseRecommendation {
+  action: RecommendationAction | null;
+  title: string;
+  detail: string;
+}
+
+function hitProgressionTarget(
+  previousEntry: SessionExercise,
+  beforePreviousEntry: SessionExercise | null,
+  targetRepMin: number,
+): boolean {
+  const working = previousEntry.sets.filter((s) => s.type !== "warmup");
+  if (
+    working.length === 0 ||
+    working.some((s) => !s.done || s.reps <= 0 || s.weight <= 0)
+  ) {
+    return false;
+  }
+  if (targetRepMin > 0) {
+    return working.every((s) => s.reps >= targetRepMin);
+  }
+  if (!beforePreviousEntry) return false;
+  const before = beforePreviousEntry.sets.filter((s) => s.type !== "warmup");
+  if (before.length === 0) return false;
+  return working.every((set, i) => {
+    const prev = before[i];
+    if (!prev || prev.weight <= 0 || prev.reps <= 0) return false;
+    const highlights = setHighlights(set, prev);
+    return (
+      highlights.weight === "green" ||
+      highlights.weight === "purple" ||
+      highlights.reps === "green" ||
+      highlights.reps === "purple"
+    );
+  });
+}
+
+/** Simple progression/adjustment advice for one exercise in the current session. */
+export function exerciseRecommendation({
+  currentEntry,
+  previousEntry,
+  beforePreviousEntry,
+  muscleGroup,
+  readiness,
+  unit,
+}: {
+  currentEntry: SessionExercise;
+  previousEntry: SessionExercise | null;
+  beforePreviousEntry: SessionExercise | null;
+  muscleGroup: MuscleGroup | undefined;
+  readiness: ReadinessCheckIn | null;
+  unit: Unit;
+}): ExerciseRecommendation {
+  if (currentEntry.sets.some((s) => s.jointPain)) {
+    return {
+      action: "reduce",
+      title: "Ease off",
+      detail: "Joint discomfort flagged. Reduce load about 10% and drop a set.",
+    };
+  }
+  if (!previousEntry) {
+    return {
+      action: null,
+      title: "No history yet",
+      detail: "Log this session to unlock progression suggestions.",
+    };
+  }
+  const soreMuscle =
+    readiness !== null &&
+    readiness.soreness !== "none" &&
+    readiness.soreMuscles.includes(muscleGroup as MuscleGroup);
+  if (readiness?.soreness === "severe" && soreMuscle) {
+    return {
+      action: "reduce",
+      title: "Sore muscle group",
+      detail: "This muscle group is very sore. Reduce load about 10% and drop a set.",
+    };
+  }
+  const status = readinessStatus(readiness);
+  if (status === "low") {
+    return {
+      action: "reduce",
+      title: "Low readiness",
+      detail: "Sleep, soreness, nutrition, or stress is off. Take an easier session.",
+    };
+  }
+  if (soreMuscle || status === "reduced") {
+    return {
+      action: "maintain",
+      title: "Hold steady",
+      detail: "Readiness is slightly reduced. Repeat last session's weights.",
+    };
+  }
+  const targetRepMin =
+    currentEntry.targetRepMin ?? previousEntry.targetRepMin ?? 0;
+  if (hitProgressionTarget(previousEntry, beforePreviousEntry, targetRepMin)) {
+    return {
+      action: "progress",
+      title: "Ready to progress",
+      detail: `${
+        targetRepMin > 0
+          ? "All working sets hit the target."
+          : "All working sets improved over the session before."
+      } Add ${formatWeight(
+        progressionIncrement(muscleGroup, unit),
+        unit,
+      )} next time.`,
+    };
+  }
+  return {
+    action: "maintain",
+    title: "Repeat last session",
+    detail:
+      targetRepMin > 0
+        ? `Not every set reached ${targetRepMin} reps. Repeat last session's weights.`
+        : "Not every set improved over the session before. Repeat last session's weights.",
+  };
+}
 
 /** Rest choices for the routine picker: 30s steps up to 5 minutes. */
 export const REST_OPTIONS: number[] = Array.from({ length: 10 }, (_, i) => (i + 1) * 30);

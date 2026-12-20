@@ -8,6 +8,28 @@ export type MuscleGroup =
 
 export type Unit = "lb" | "kg";
 
+export type SetType =
+  | "working"
+  | "warmup"
+  | "dropset"
+  | "amrap"
+  | "failure"
+  | "backoff";
+
+export type SleepQuality = "poor" | "okay" | "good";
+export type Soreness = "none" | "mild" | "severe";
+export type Nutrition = "missed" | "partial" | "met";
+export type Stress = "low" | "moderate" | "high";
+
+export interface ReadinessCheckIn {
+  sleep: SleepQuality;
+  soreness: Soreness;
+  soreMuscles: MuscleGroup[];
+  nutrition: Nutrition;
+  preWorkoutMeal: boolean;
+  stress: Stress;
+}
+
 export interface Exercise {
   id: string;
   name: string;
@@ -27,7 +49,11 @@ export interface SetEntry {
   reps: number;
   done: boolean;
   /** Warmup sets are excluded from volume and progression colors. */
-  warmup?: boolean;
+  type?: SetType;
+  /** Target reps for generated warmup sets, e.g. "6-10". */
+  targetReps?: string;
+  /** Joint discomfort flagged for this set. */
+  jointPain?: boolean;
 }
 
 export interface SessionExercise {
@@ -41,6 +67,8 @@ export interface SessionExercise {
   targetRepMax?: number;
   /** Rest after a done set, snapshotted from the template; undefined = default. */
   restSeconds?: number;
+  /** Generate warmups from working weights instead of adding them manually. */
+  autoWarmups?: boolean;
   sets: SetEntry[];
 }
 
@@ -49,6 +77,7 @@ export interface Session {
   startedAt: number;
   endedAt: number | null;
   exercises: SessionExercise[];
+  readiness?: ReadinessCheckIn;
 }
 
 export interface BodyweightEntry {
@@ -69,7 +98,7 @@ export interface TemplateSet {
   id: string;
   weight: number;
   unit: Unit;
-  warmup?: boolean;
+  type?: SetType;
 }
 
 export interface TemplateExercise {
@@ -82,6 +111,8 @@ export interface TemplateExercise {
   repMax?: number;
   /** Rest after a done set for this exercise; undefined = default. */
   restSeconds?: number;
+  /** Generate warmups from working weights instead of adding them manually. */
+  autoWarmups?: boolean;
   sets: TemplateSet[];
 }
 
