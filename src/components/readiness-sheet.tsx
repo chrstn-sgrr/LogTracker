@@ -29,7 +29,7 @@ export function ReadinessSheet({
     setDraft((current) => ({ ...current, ...patch }));
 
   return (
-    <Sheet title="Readiness check-in" onClose={onClose}>
+    <Sheet title="How are you feeling today?" onClose={onClose}>
       <ScrollView
         className="mt-3 max-h-[70vh]"
         showsVerticalScrollIndicator={false}

@@ -10,7 +10,6 @@ import {
   EmptyState,
   Label,
   Muted,
-  Title,
 } from "@/components/ui";
 import {
   DEFAULT_REST_SECONDS,
@@ -228,26 +227,32 @@ export default function WorkoutScreen() {
           </View>
         </View>
 
-        <Card>
-          <View className="flex-row items-start justify-between gap-3">
-            <View className="flex-1">
-              <Label>Readiness</Label>
-              <Title className={`mt-1 ${readinessColor}`}>
-                {readinessLabel}
-              </Title>
-              <Muted className="mt-1 text-xs">
-                {readinessSummary ??
-                  "Check in to tailor today's session."}
-              </Muted>
-            </View>
-            <Button
-              title={readiness ? "Edit" : "Check in"}
-              size="sm"
-              variant={readiness ? "secondary" : "primary"}
-              onPress={() => setReadinessOpen(true)}
-            />
+        <View className="flex-row items-center gap-3 border-b border-line pb-2">
+          <View
+            className={`h-2 w-2 rounded-full ${
+              readiness ? "bg-accent" : "bg-zinc-600"
+            }`}
+          />
+          <View className="flex-1">
+            <Text
+              className={`text-sm font-semibold ${
+                readiness ? readinessColor : "text-zinc-50"
+              }`}
+            >
+              {readiness ? readinessLabel : "How are you feeling today?"}
+            </Text>
+            <Muted className="mt-0.5 text-xs">
+              {readinessSummary ??
+                "A few quick answers tune today's recommendations. Optional."}
+            </Muted>
           </View>
-        </Card>
+          <Button
+            title={readiness ? "Edit" : "Add check-in"}
+            size="sm"
+            variant="ghost"
+            onPress={() => setReadinessOpen(true)}
+          />
+        </View>
 
         {session.exercises.length > 0 && (
           <Card>
