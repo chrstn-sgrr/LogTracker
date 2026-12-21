@@ -6,6 +6,26 @@
   "framework": null,
   "rewrites": [
     {
+      "source": "/workout/:id",
+      "destination": "/workout/[id]"
+    },
+    {
+      "source": "/session/:id",
+      "destination": "/session/[id]"
+    },
+    {
+      "source": "/exercise/:id",
+      "destination": "/exercise/[id]"
+    },
+    {
+      "source": "/folder/:id",
+      "destination": "/folder/[id]"
+    },
+    {
+      "source": "/template/:id",
+      "destination": "/template/[id]"
+    },
+    {
       "source": "/:path*",
       "destination": "/"
     }

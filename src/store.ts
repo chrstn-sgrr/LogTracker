@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from "react";
 import { create } from "zustand";
 import type { StateCreator } from "zustand";
 import { persist } from "zustand/middleware";
@@ -626,3 +627,31 @@ export function createAppStore(
 }
 
 export const useAppStore = createAppStore();
+
+function subscribeToStoreHydration(onStoreChange: () => void) {
+  if (useAppStore.persist.hasHydrated()) return () => {};
+  return useAppStore.persist.onFinishHydration(onStoreChange);
+}
+
+function getStoreHydrated() {
+  return useAppStore.persist.hasHydrated();
+}
+
+function getServerStoreHydrated() {
+  return false;
+}
+
+/**
+ * Dynamic route static shells render with the literal "[id]" param and show
+ * the screen's not-found state. Returning false until the first client render
+ * and persisted-state hydration keeps the first client render identical to
+ * that shell, preventing hydration mismatches; the screen then reveals the
+ * saved record, including seeded exercises that exist before hydration.
+ */
+export function useStoreHydrated() {
+  return useSyncExternalStore(
+    subscribeToStoreHydration,
+    getStoreHydrated,
+    getServerStoreHydrated,
+  );
+}

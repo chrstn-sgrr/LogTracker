@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from "expo-router";
 import { ScrollView, Text, View } from "react-native";
 import { Card, Label, Muted, Title } from "@/components/ui";
-import { useAppStore } from "@/store";
+import { useAppStore, useStoreHydrated } from "@/store";
 
 function MetaRow({ label, value }: { label: string; value?: string }) {
   if (!value) return null;
@@ -15,9 +15,10 @@ function MetaRow({ label, value }: { label: string; value?: string }) {
 
 export default function ExerciseDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const hydrated = useStoreHydrated();
   const exercise = useAppStore((s) => s.exercises.find((e) => e.id === id));
 
-  if (!exercise) {
+  if (!hydrated || !exercise) {
     return (
       <View className="flex-1 items-center justify-center bg-zinc-950">
         <Muted>Exercise not found.</Muted>
