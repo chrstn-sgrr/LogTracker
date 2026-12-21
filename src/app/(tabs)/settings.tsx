@@ -269,8 +269,9 @@ export default function SettingsScreen() {
         <View className="px-1">
           <Label>Storage</Label>
           <Muted className="mt-1">
-            Data is in-memory only in this version — it resets when the app
-            reloads.
+            Workouts, routines, custom exercises, bodyweight entries, and
+            settings are saved locally on this device and survive reloads. The
+            seeded exercise library ships with the app and is not stored.
           </Muted>
         </View>
 

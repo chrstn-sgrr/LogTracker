@@ -6,6 +6,7 @@
     "@bryllim/workout-guide": "^1.0.0",
     "@expo/ui": "~57.0.20",
     "@expo/vector-icons": "^15.1.1",
+    "@react-native-async-storage/async-storage": "2.2.0",
     "expo": "~57.0.24",
     "expo-constants": "~57.0.19",
     "expo-device": "~57.0.2",

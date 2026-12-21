@@ -1,5 +1,15 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { useAppStore } from "./store";
+import { DEFAULT_WARMUP_SCHEME } from "./domain";
+import { GUIDE_EXERCISES } from "./guide-exercises";
+import {
+  STORAGE_KEY,
+  STORAGE_VERSION,
+  createVersionedStorage,
+} from "./persistence";
+import type { KeyValueStorage } from "./persistence";
+import { createSeedExercises } from "./seed";
+import { createAppStore, useAppStore } from "./store";
+import type { Exercise, Session } from "./types";
 
 describe("preset workouts", () => {
   beforeEach(() => {
@@ -298,5 +308,370 @@ describe("bodyweight", () => {
     store.logBodyweight(-3, "lb");
     store.logBodyweight(Number.NaN, "lb");
     expect(useAppStore.getState().bodyweightEntries).toEqual([]);
+  });
+});
+
+function memoryStorage(): KeyValueStorage & { snapshot: () => string | null } {
+  const entries = new Map<string, string>();
+  return {
+    getItem: (key) => entries.get(key) ?? null,
+    setItem: (key, value) => {
+      entries.set(key, value);
+    },
+    removeItem: (key) => {
+      entries.delete(key);
+    },
+    snapshot: () => entries.get(STORAGE_KEY) ?? null,
+  };
+}
+
+describe("persistence", () => {
+  it("restores sessions, routines, custom exercises, settings, and bodyweight after a reload without saving seeded exercises", () => {
+    const storage = memoryStorage();
+    const store = createAppStore(createVersionedStorage(storage));
+    const actions = store.getState();
+
+    actions.addCustomExercise("Garage Bench", "chest", false);
+    const customExercise = store
+      .getState()
+      .exercises.find((exercise) => exercise.isCustom)!;
+    expect(customExercise.name).toBe("Garage Bench");
+
+    const folderId = actions.addFolder("Upper Body");
+    const templateId = actions.addTemplateWorkout(folderId, "Push Day");
+    actions.addExerciseToTemplate(templateId, customExercise.id);
+    const templateExercise = store
+      .getState()
+      .templateWorkouts.find((workout) => workout.id === templateId)!
+      .exercises[0];
+    actions.updateTemplateExercise(templateId, templateExercise.id, {
+      machineBrand: "Life Fitness",
+      notes: "Seat 3",
+      repMin: 6,
+      repMax: 10,
+      restSeconds: 120,
+    });
+    actions.updateTemplateSet(
+      templateId,
+      templateExercise.id,
+      templateExercise.sets[0].id,
+      { weight: 95, unit: "lb" },
+    );
+
+    const sessionId = actions.startSessionFromTemplate(templateId);
+    const startedSession = store
+      .getState()
+      .sessions.find((session) => session.id === sessionId)!;
+    const sessionExercise = startedSession.exercises[0];
+    actions.updateSet(
+      sessionId,
+      sessionExercise.id,
+      sessionExercise.sets[0].id,
+      { reps: 8, done: true, jointPain: true },
+    );
+    actions.setReadiness(sessionId, {
+      sleep: "good",
+      soreness: "mild",
+      soreMuscles: ["chest"],
+      nutrition: "met",
+      preWorkoutMeal: true,
+      stress: "low",
+    });
+    actions.startSession(1_700_000_000_000);
+    const secondSessionId = store.getState().activeSessionId!;
+    actions.finishSession(secondSessionId);
+    const activeSessionId = actions.startSessionFromTemplate(templateId);
+
+    actions.setUnit("kg");
+    actions.setAccent("violet");
+    actions.setRoundedCorners(true);
+    actions.setWarmupScheme([
+      { percent: 40, reps: "8-12" },
+      { percent: 70, reps: "3-5" },
+    ]);
+    actions.logBodyweight(82.5, "kg");
+
+    const raw = storage.snapshot();
+    expect(raw).not.toBeNull();
+    const saved = JSON.parse(raw!);
+    expect(saved.version).toBe(1);
+    expect(saved.state.exercises).toHaveLength(1);
+    expect(saved.state.exercises[0]).toMatchObject({
+      id: customExercise.id,
+      name: "Garage Bench",
+      isCustom: true,
+    });
+    expect(raw).not.toContain('"guide:');
+
+    const reloaded = createAppStore(createVersionedStorage(storage));
+    const state = reloaded.getState();
+
+    const seeds = state.exercises.filter((exercise) => !exercise.isCustom);
+    expect(seeds).toHaveLength(GUIDE_EXERCISES.length);
+    expect(seeds.map((exercise) => exercise.id)).toEqual(
+      GUIDE_EXERCISES.map((exercise) => `guide:${exercise.slug}`),
+    );
+    expect(state.exercises.filter((exercise) => exercise.isCustom)).toEqual([
+      expect.objectContaining({
+        id: customExercise.id,
+        name: "Garage Bench",
+        muscleGroup: "chest",
+        isCustom: true,
+      }),
+    ]);
+
+    expect(state.sessions).toHaveLength(3);
+    const restoredSession = state.sessions.find(
+      (session) => session.id === sessionId,
+    )!;
+    expect(restoredSession).toMatchObject({
+      id: sessionId,
+      endedAt: null,
+      exercises: [
+        {
+          exerciseId: customExercise.id,
+          machineBrand: "Life Fitness",
+          notes: "Seat 3",
+          targetRepMin: 6,
+          targetRepMax: 10,
+          restSeconds: 120,
+          sets: [
+            {
+              weight: 95,
+              unit: "lb",
+              reps: 8,
+              done: true,
+              jointPain: true,
+            },
+          ],
+        },
+      ],
+    });
+    expect(restoredSession.readiness).toMatchObject({
+      sleep: "good",
+      soreness: "mild",
+      soreMuscles: ["chest"],
+    });
+    expect(
+      state.sessions.find((session) => session.id === secondSessionId)?.endedAt,
+    ).toEqual(expect.any(Number));
+    expect(state.activeSessionId).toBe(activeSessionId);
+
+    expect(state.folders).toEqual([
+      { id: folderId, name: "Upper Body", createdAt: expect.any(Number) },
+    ]);
+    expect(state.templateWorkouts).toHaveLength(1);
+    expect(state.templateWorkouts[0]).toMatchObject({
+      id: templateId,
+      name: "Push Day",
+      folderId,
+    });
+    expect(state.templateWorkouts[0].exercises[0]).toMatchObject({
+      exerciseId: customExercise.id,
+      machineBrand: "Life Fitness",
+      notes: "Seat 3",
+      repMin: 6,
+      repMax: 10,
+      restSeconds: 120,
+    });
+
+    expect(state.unit).toBe("kg");
+    expect(state.accentId).toBe("violet");
+    expect(state.roundedCorners).toBe(true);
+    expect(state.warmupScheme).toEqual([
+      { percent: 40, reps: "8-12" },
+      { percent: 70, reps: "3-5" },
+    ]);
+    expect(state.bodyweightEntries).toHaveLength(1);
+    expect(state.bodyweightEntries[0]).toMatchObject({
+      weight: 82.5,
+      unit: "kg",
+    });
+  });
+
+  it("migrates a version 0 snapshot that included seeded exercises and rewrites it as version 1", () => {
+    const storage = memoryStorage();
+    const legacyCustomExercise: Exercise = {
+      id: "legacy-custom-exercise",
+      name: "Trap Bar Deadlift",
+      muscleGroup: "legs",
+      isCustom: true,
+      isMachine: false,
+      createdAt: 1_700_000_000_000,
+    };
+    const legacySession: Session = {
+      id: "legacy-session",
+      startedAt: 1_700_000_100_000,
+      endedAt: 1_700_000_200_000,
+      exercises: [
+        {
+          id: "legacy-session-exercise",
+          exerciseId: legacyCustomExercise.id,
+          sets: [
+            {
+              id: "legacy-set",
+              weight: 225,
+              unit: "lb",
+              reps: 5,
+              done: true,
+              type: "working",
+            },
+          ],
+        },
+      ],
+    };
+    storage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: 0,
+        state: {
+          exercises: [...createSeedExercises(), legacyCustomExercise],
+          sessions: [legacySession],
+          activeSessionId: null,
+          unit: "kg",
+          accentId: "amber",
+          roundedCorners: true,
+          warmupScheme: [{ percent: 50, reps: "6-10" }],
+          bodyweightEntries: [
+            { id: "legacy-bw", date: "2026-12-20", weight: 80, unit: "kg" },
+          ],
+          folders: [{ id: "legacy-folder", name: "Legs", createdAt: 1 }],
+          templateWorkouts: [],
+        },
+      }),
+    );
+
+    const store = createAppStore(createVersionedStorage(storage));
+    const state = store.getState();
+
+    expect(state.exercises).toHaveLength(GUIDE_EXERCISES.length + 1);
+    expect(state.exercises.at(-1)).toMatchObject({
+      id: legacyCustomExercise.id,
+      name: "Trap Bar Deadlift",
+      isCustom: true,
+    });
+    expect(state.sessions).toEqual([legacySession]);
+    expect(state.unit).toBe("kg");
+    expect(state.accentId).toBe("amber");
+    expect(state.roundedCorners).toBe(true);
+    expect(state.warmupScheme).toEqual([{ percent: 50, reps: "6-10" }]);
+    expect(state.bodyweightEntries).toEqual([
+      { id: "legacy-bw", date: "2026-12-20", weight: 80, unit: "kg" },
+    ]);
+    expect(state.folders).toEqual([
+      { id: "legacy-folder", name: "Legs", createdAt: 1 },
+    ]);
+
+    const rewritten = JSON.parse(storage.snapshot()!);
+    expect(rewritten.version).toBe(1);
+    expect(rewritten.state.exercises).toHaveLength(1);
+    expect(rewritten.state.exercises[0].id).toBe(legacyCustomExercise.id);
+    expect(storage.snapshot()).not.toContain('"guide:');
+  });
+
+  it("treats an unversioned snapshot as version 0 and migrates it", () => {
+    const storage = memoryStorage();
+    storage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ state: { unit: "kg", accentId: "sky" } }),
+    );
+
+    const store = createAppStore(createVersionedStorage(storage));
+
+    expect(store.getState().unit).toBe("kg");
+    expect(store.getState().accentId).toBe("sky");
+    expect(store.getState().exercises).toHaveLength(GUIDE_EXERCISES.length);
+    expect(JSON.parse(storage.snapshot()!).version).toBe(1);
+  });
+
+  it("clears corrupt saved data and starts from defaults", () => {
+    const storage = memoryStorage();
+    storage.setItem(STORAGE_KEY, "{not valid json");
+
+    const store = createAppStore(createVersionedStorage(storage));
+    const state = store.getState();
+
+    expect(state.sessions).toEqual([]);
+    expect(state.exercises).toHaveLength(GUIDE_EXERCISES.length);
+    expect(state.unit).toBe("lb");
+    expect(storage.snapshot()).toBeNull();
+  });
+
+  it("keeps valid saved records and resets only malformed fields", () => {
+    const storage = memoryStorage();
+    const validSession: Session = {
+      id: "valid-session",
+      startedAt: 1_700_000_000_000,
+      endedAt: null,
+      exercises: [
+        {
+          id: "valid-entry",
+          exerciseId: "legacy-custom-exercise",
+          sets: [
+            {
+              id: "valid-set",
+              weight: 100,
+              unit: "lb",
+              reps: 5,
+              done: true,
+            },
+          ],
+        },
+      ],
+    };
+    storage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: STORAGE_VERSION,
+        state: {
+          exercises: [
+            {
+              id: "guide:bench-press",
+              name: "Bench Press",
+              muscleGroup: "chest",
+              isCustom: false,
+              createdAt: 1,
+            },
+          ],
+          sessions: [validSession],
+          activeSessionId: "missing-session",
+          unit: "stone",
+          accentId: "bogus",
+          roundedCorners: "yes",
+          warmupScheme: "bad",
+          bodyweightEntries: [{ id: "bad-entry" }],
+          folders: [],
+          templateWorkouts: "bad",
+        },
+      }),
+    );
+
+    const store = createAppStore(createVersionedStorage(storage));
+    const state = store.getState();
+
+    expect(state.sessions).toEqual([validSession]);
+    expect(state.activeSessionId).toBeNull();
+    expect(state.exercises).toHaveLength(GUIDE_EXERCISES.length);
+    expect(state.unit).toBe("lb");
+    expect(state.accentId).toBe("lime");
+    expect(state.roundedCorners).toBe(false);
+    expect(state.warmupScheme).toEqual(DEFAULT_WARMUP_SCHEME);
+    expect(state.bodyweightEntries).toEqual([]);
+    expect(state.templateWorkouts).toEqual([]);
+  });
+
+  it("ignores data written by a newer schema version without overwriting it", () => {
+    const storage = memoryStorage();
+    const newerPayload = JSON.stringify({
+      version: STORAGE_VERSION + 1,
+      state: { unit: "kg" },
+    });
+    storage.setItem(STORAGE_KEY, newerPayload);
+
+    const store = createAppStore(createVersionedStorage(storage));
+
+    expect(store.getState().unit).toBe("lb");
+    store.getState().setUnit("kg");
+    expect(storage.snapshot()).toBe(newerPayload);
   });
 });
