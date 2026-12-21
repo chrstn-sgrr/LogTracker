@@ -26,7 +26,7 @@ The current product scope covers:
 
 Nutrition tracking — including food logging, calorie and macronutrient tracking, barcode scanning, and custom food creation — is **out of scope for LogTracker for now**.
 
-The MVP does not include AI coaching, or cloud accounts and synchronization. The architecture should remain able to add local persistence and, later, optional synchronization or more advanced intelligence without requiring a complete rewrite.
+The MVP does not include AI coaching, or cloud accounts and synchronization. The architecture should remain able to add optional synchronization or more advanced intelligence without requiring a complete rewrite.
 
 ---
 
@@ -53,8 +53,8 @@ The system must prioritize:
    - Avoid unnecessary abstraction and enterprise-style complexity.
 
 5. **Reliable local data**
-   - The current version is in-memory only; data resets when the app reloads.
-   - Local persistence is the first planned architectural addition.
+   - Workout data, routines, custom exercises, bodyweight entries, and settings are persisted locally and survive reloads.
+   - The 250 seeded exercises ship with the app and are rebuilt on load instead of being stored.
 
 6. **Future extensibility**
    - The data model should continue to support workout feedback, subjective notes, and progression data.
@@ -74,8 +74,8 @@ The system must prioritize:
 | Navigation | Expo Router 57 with typed routes | File-based mobile navigation |
 | UI | React Native components, NativeWind 4, Tailwind CSS 3, and a custom UI kit | Shared visual identity across platforms |
 | Icons | `@expo/vector-icons` (Ionicons) | App and tab icons |
-| Client state | Zustand 5 | Single in-memory application store |
-| Persistence | None yet | State resets when the app reloads |
+| Client state | Zustand 5 with `persist` middleware | Single application store hydrated from local storage |
+| Persistence | `@react-native-async-storage/async-storage` 2.2 | Versioned local snapshot on device and web |
 | Exercise library | `@bryllim/workout-guide` metadata, imported by script | Seeded exercise names and anatomy metadata |
 | Testing | Vitest 5 | Unit tests for domain logic and store behavior |
 | Lint and typecheck | Expo ESLint and `tsc --noEmit` | Code quality and type safety checks |
@@ -85,7 +85,7 @@ The system must prioritize:
 
 | Area | Candidate | Status |
 |---|---|---|
-| Local persistence | Expo SQLite or another on-device storage | Not built; first planned addition |
+| Record-level database | Expo SQLite | Not built; current local persistence uses a versioned JSON snapshot |
 | Cloud sync and accounts | Supabase Auth, PostgreSQL, Row-Level Security | Not built; optional later direction |
 | Remote state | TanStack Query | Not installed; only relevant if remote sync is added |
 | Forms and validation | React Hook Form and Zod | Not installed; current forms use local component state |
@@ -110,22 +110,27 @@ The system must prioritize:
 ┌─────────────────────────────────────────────┐
 │         Zustand store (src/store.ts)        │
 │                                             │
-│  Single in-memory AppState                  │
+│  AppState hydrated from local storage       │
 │  sessions · routines · exercises · settings │
 │  bodyweight entries · active session        │
-└──────────────────────┬──────────────────────┘
-                       │ pure helper calls
-                       ▼
-┌─────────────────────────────────────────────┐
-│        Domain logic (src/domain.ts)         │
-│                                             │
-│  volume · conversions · highlights          │
-│  warmups · readiness · recommendations      │
-│  grouping and formatting                    │
-└─────────────────────────────────────────────┘
+└────────┬──────────────────────────┬─────────┘
+         │ pure helper calls        │ persist middleware
+         ▼                          ▼
+┌──────────────────────┐  ┌──────────────────────────────────┐
+│ Domain logic         │  │ Persistence (src/persistence.ts) │
+│ (src/domain.ts)      │  │ versioned snapshot · migration   │
+│ volume · highlights  │  │ custom exercises only · sanitize │
+│ warmups · readiness  │  └────────────────┬─────────────────┘
+│ recommendations      │                   │ device adapter
+└──────────────────────┘                   ▼
+                            ┌──────────────────────────────────┐
+                            │ Device storage (src/storage.ts)  │
+                            │ AsyncStorage: native app storage │
+                            │ or window.localStorage on web    │
+                            └──────────────────────────────────┘
 ```
 
-There is currently no database, storage adapter, network layer, authentication, or synchronization code. Reloading the app resets state to its defaults: the 250 seeded exercises, empty sessions and routines, no bodyweight entries, and default settings.
+There is no network layer, authentication, or synchronization code. A versioned JSON snapshot of sessions, the active session, routines, custom exercises, bodyweight entries, and settings is written through Zustand's `persist` middleware to AsyncStorage (native app storage on Android/iOS, `window.localStorage` on web). The 250 seeded exercises are not saved; they are rebuilt from the app bundle on load and merged ahead of restored custom exercises. A fresh install or cleared storage starts from defaults.
 
 ---
 
@@ -154,7 +159,9 @@ src/
 │   ├── session-exercise-card.tsx  # Set rows, set types, previous performance
 │   └── ui.tsx                 # Cards, sheets, buttons, inputs, segmented controls
 ├── domain.ts                  # Pure workout and recommendation logic
-├── store.ts                   # Zustand store and actions
+├── persistence.ts             # Versioned snapshot schema, migration, storage wrapper
+├── storage.ts                 # AsyncStorage device adapter
+├── store.ts                   # Zustand store, actions, persistence wiring
 ├── types.ts                   # Data types and constants
 ├── seed.ts                    # Builds seeded exercises from guide data
 ├── guide-exercises.ts         # Generated from @bryllim/workout-guide
@@ -288,7 +295,7 @@ The default rest time is 90 seconds. Per-exercise rest can be set in the routine
 
 # 7. State Management
 
-`src/store.ts` exports one Zustand store, `useAppStore`, used directly by screens and components.
+`src/store.ts` exports one Zustand store, `useAppStore` (created by `createAppStore`), used directly by screens and components.
 
 State held in the store:
 
@@ -301,9 +308,9 @@ State held in the store:
 
 Store actions cover creating and editing exercises, starting and finishing or discarding sessions, adding and updating sets and session exercises, storing readiness, logging bodyweight, and managing folders, templates, template exercises, and template sets.
 
-There is no persistence middleware in the current version. All records are lost when the app reloads, and the Settings screen tells the user this under Storage.
+Persistence is wired into the store with Zustand's `persist` middleware. `src/persistence.ts` defines the storage key (`logtracker.state`), schema version 1, and the persisted snapshot: custom exercises plus sessions, active session id, settings, bodyweight entries, folders, and templates. Seeded exercises are omitted by `selectPersistedState` and rebuilt by `mergePersistedState` on hydration, so the 250-entry seed library is never written to storage and cannot duplicate on load.
 
-When local persistence is added, Zustand should remain for temporary UI and session state, while durable workout records move to a storage layer. It should not grow into the database.
+`createVersionedStorage` wraps the device adapter from `src/storage.ts`. It validates the stored envelope: corrupt JSON or invalid shapes clear the bad key and fall back to defaults; snapshots older than the current version (including unversioned snapshots treated as version 0) run through `migratePersistedState` and are rewritten in the current format; snapshots from a newer schema version are ignored, and further writes are skipped so that newer data is left untouched. Persisted fields are sanitized on load, so a malformed field resets to its default while valid records in the same snapshot remain. The Settings screen explains that data is saved locally.
 
 ---
 
@@ -352,12 +359,13 @@ Current client-side behavior:
 - Bodyweight input rejects non-positive or non-numeric values.
 - Rep input strips non-digits; empty values become zero.
 - Finishing a workout with no completed sets and discarding a workout both require confirmation.
-- Changing settings or sets updates the in-memory store synchronously; no remote failures exist yet.
+- Changing settings or sets updates the store synchronously and schedules a local snapshot write; no remote failures exist yet.
 
-Once local persistence is added:
+Local persistence behavior:
 
-- A local write failure should show a clear error, preserve the user's typed values, and allow immediate retry.
-- Corrupt or outdated stored data should be handled with a migration or safe reset path rather than silently dropping records.
+- Corrupt, unreadable, or invalid stored data is cleared or reset field by field on load while valid records in the same snapshot are preserved. The next state change writes a clean snapshot.
+- Outdated snapshots are migrated to the current schema version and written back. Snapshots written by a newer schema version are ignored and left untouched rather than overwritten blindly.
+- Storage read or write failures fall back to in-memory operation; typed values remain in the store and the next state change retries writing the full snapshot. A dedicated local-write error banner is not implemented yet.
 
 If cloud sync is added later:
 
@@ -371,7 +379,7 @@ If cloud sync is added later:
 The current automated test suite uses Vitest 5 and covers two files:
 
 - `src/domain.test.ts`: previous-performance lookup and brand separation, unit conversion and volume, rest options and formatting, chart point layout, set highlights, previous-set matching, warmup generation, readiness scoring and recommendations, exercise grouping, and weight formatting.
-- `src/store.test.ts`: building routines and templates, starting sessions from templates, warmup generation and sync, readiness and joint-pain storage, template snapshot behavior, accent presets, corner toggle, and bodyweight logging rules.
+- `src/store.test.ts`: building routines and templates, starting sessions from templates, warmup generation and sync, readiness and joint-pain storage, template snapshot behavior, accent presets, corner toggle, bodyweight logging rules, and versioned persistence (reload round-trip with seed-exercise exclusion, version 0 and unversioned migration, corrupt-data reset, malformed-field fallback, and newer-version handling).
 
 There are no component, screen, or end-to-end tests yet. Keep unit tests focused on pure domain logic and store transitions; add component or end-to-end coverage when a change needs behavior that unit tests cannot see.
 
@@ -402,7 +410,7 @@ npx expo export -p web # static web build in dist/
 ```
 
 - There is no backend, account, or environment variable requirement.
-- The web build is a static export. `vercel.json` rewrites unmatched paths to `/`; deep links on the static host therefore land on the app root, and in-memory state is still lost on refresh.
+- The web build is a static export. `vercel.json` rewrites unmatched paths to `/`; deep links on the static host therefore land on the app root. Local data persists across a refresh on the same origin.
 - CI, EAS build config, the iOS bundle identifier, and the Android package name are not configured yet.
 - Original native folders are generated by Expo Continuous Native Generation and should not be edited by hand; configure native behavior in `app.json` and config plugins.
 
@@ -412,7 +420,11 @@ npx expo export -p web # static web build in dist/
 
 ## 13.1 Local Persistence
 
-The first architectural addition is local persistence so workouts, routines, custom exercises, bodyweight entries, and settings survive reloads. Expo SQLite is the leading candidate. The chosen storage layer should keep stable seeded exercise IDs, organize durable records separately from temporary UI state, and include a schema/versioning path for future changes.
+Local persistence is built: a versioned JSON snapshot (schema version 1, key `logtracker.state`) is written through Zustand's `persist` middleware to AsyncStorage on each state change. It covers sessions, the active session id, routines (folders and day templates), custom exercises, bodyweight entries, and settings. The 250 seeded exercises are excluded from the saved state and rebuilt from the app bundle on hydration, so seed IDs stay stable without duplicating or storing seed records.
+
+The persistence layer lives in `src/persistence.ts` with the device adapter in `src/storage.ts`. It includes schema versioning, a migration entry point for older snapshots, validation and safe reset for corrupt or invalid fields, and a guard that ignores and does not overwrite snapshots from newer schema versions. Temporary UI state such as the rest countdown remains in screen components and is not persisted.
+
+Expo SQLite remains a candidate later if records need relational queries, per-record updates, or cloud-sync operation logs. That change can keep the same store actions and data types.
 
 ## 13.2 Optional Cloud Sync and Accounts
 
@@ -464,13 +476,13 @@ The LLM should not directly control the workout. Premium intelligence must remai
 | Language | TypeScript in strict mode |
 | Navigation | Expo Router with typed routes |
 | UI styling | NativeWind 4 and Tailwind CSS 3 with a custom UI kit |
-| Client state | Zustand 5 with one in-memory store |
-| Local persistence | Not implemented yet; planned first |
+| Client state | Zustand 5 with `persist` middleware |
+| Local persistence | AsyncStorage 2.2 with a versioned JSON snapshot (schema version 1); seeded exercises excluded |
 | Backend and authentication | Not implemented; optional later |
 | Exercise library | Generated from `@bryllim/workout-guide` plus custom exercises |
 | Set types | Working, warmup, dropset, AMRAP, failure, backoff |
 | Progression advice | Rule-based from readiness, joint pain, rep target, and history |
-| Testing | Vitest unit tests for domain and store |
+| Testing | Vitest unit tests for domain, store, and versioned persistence |
 | Web output | Expo static export with Vercel rewrite |
 | Architecture | Flat Expo Router screens with pure domain helpers |
 | MVP AI support | None |
@@ -482,7 +494,7 @@ The LLM should not directly control the workout. Premium intelligence must remai
 
 The following should be finalized as the app grows:
 
-- Local storage choice and schema/migration approach
+- Whether and when durable records move from the versioned JSON snapshot to Expo SQLite or another record-level store
 - Whether and when cloud sync or accounts are added
 - Whether to keep the custom bodyweight chart or adopt a charting library
 - Background sync limitations on Android and iOS, if sync is added

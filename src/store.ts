@@ -1,11 +1,24 @@
 import { create } from "zustand";
+import type { StateCreator } from "zustand";
+import { persist } from "zustand/middleware";
+import type { PersistStorage } from "zustand/middleware";
 import {
   DEFAULT_WARMUP_SCHEME,
   generateWarmups,
   heaviestWorkingSet,
 } from "./domain";
 import type { WarmupStep } from "./domain";
+import {
+  STORAGE_KEY,
+  STORAGE_VERSION,
+  createVersionedStorage,
+  mergePersistedState,
+  migratePersistedState,
+  selectPersistedState,
+} from "./persistence";
+import type { PersistedState } from "./persistence";
 import { createSeedExercises } from "./seed";
+import { deviceStorage } from "./storage";
 import { DEFAULT_ACCENT_ID, getAccentPreset } from "./theme";
 import type {
   BodyweightEntry,
@@ -57,7 +70,7 @@ function syncAutoWarmups(
   return { ...entry, sets: [...warmups, ...working] };
 }
 
-interface AppState {
+export interface AppState {
   exercises: Exercise[];
   sessions: Session[];
   activeSessionId: string | null;
@@ -152,7 +165,7 @@ interface AppState {
   startSessionFromTemplate: (templateId: string) => string;
 }
 
-export const useAppStore = create<AppState>((set, get) => ({
+const createAppState: StateCreator<AppState> = (set, get) => ({
   exercises: createSeedExercises(),
   sessions: [],
   activeSessionId: null,
@@ -595,4 +608,21 @@ export const useAppStore = create<AppState>((set, get) => ({
     }));
     return id;
   },
-}));
+});
+
+export function createAppStore(
+  storage: PersistStorage<PersistedState> = createVersionedStorage(deviceStorage),
+) {
+  return create<AppState>()(
+    persist(createAppState, {
+      name: STORAGE_KEY,
+      version: STORAGE_VERSION,
+      storage,
+      partialize: selectPersistedState,
+      migrate: migratePersistedState,
+      merge: mergePersistedState,
+    }),
+  );
+}
+
+export const useAppStore = createAppStore();
