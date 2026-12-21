@@ -11,10 +11,11 @@ import {
   Muted,
   Title,
 } from "@/components/ui";
-import { useAppStore } from "@/store";
+import { useAppStore, useStoreHydrated } from "@/store";
 
 export default function FolderScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const hydrated = useStoreHydrated();
   const folder = useAppStore((s) => s.folders.find((f) => f.id === id));
   const allWorkouts = useAppStore((s) => s.templateWorkouts);
   const workouts = allWorkouts.filter((w) => w.folderId === id);
@@ -33,7 +34,7 @@ export default function FolderScreen() {
   const [dayName, setDayName] = useState("");
   const [renameValue, setRenameValue] = useState(folder?.name ?? "");
 
-  if (!folder) {
+  if (!hydrated || !folder) {
     return (
       <View className="flex-1 items-center justify-center bg-zinc-950">
         <Muted>Folder not found.</Muted>

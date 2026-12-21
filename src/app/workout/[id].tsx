@@ -26,11 +26,12 @@ import {
   sessionVolume,
 } from "@/domain";
 import type { RecommendationAction } from "@/domain";
-import { useAppStore } from "@/store";
+import { useAppStore, useStoreHydrated } from "@/store";
 import type { SessionExercise } from "@/types";
 
 export default function WorkoutScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const hydrated = useStoreHydrated();
 
   const session = useAppStore((s) => s.sessions.find((x) => x.id === id));
   const exercises = useAppStore((s) => s.exercises);
@@ -76,7 +77,7 @@ export default function WorkoutScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session?.endedAt]);
 
-  if (!session) {
+  if (!hydrated || !session) {
     return (
       <View className="flex-1 items-center justify-center bg-zinc-950">
         <Muted>Session not found.</Muted>

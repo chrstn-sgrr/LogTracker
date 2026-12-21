@@ -4,10 +4,11 @@ import { useState } from "react";
 import { Button, ConfirmDialog, EmptyState, Input, Label, Muted } from "@/components/ui";
 import { SessionExerciseCard } from "@/components/session-exercise-card";
 import type { SessionExercise } from "@/types";
-import { useAppStore } from "@/store";
+import { useAppStore, useStoreHydrated } from "@/store";
 
 export default function TemplateScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const hydrated = useStoreHydrated();
   const template = useAppStore((s) =>
     s.templateWorkouts.find((w) => w.id === id),
   );
@@ -23,16 +24,19 @@ export default function TemplateScreen() {
   const updateTemplateExercise = useAppStore((s) => s.updateTemplateExercise);
   const removeSetFromTemplate = useAppStore((s) => s.removeSetFromTemplate);
 
-  const [name, setName] = useState(template?.name ?? "");
+  // Null until edited so a fresh render after store hydration shows the saved name.
+  const [draftName, setDraftName] = useState<string | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
-  if (!template) {
+  if (!hydrated || !template) {
     return (
       <View className="flex-1 items-center justify-center bg-zinc-950">
         <Muted>Workout not found.</Muted>
       </View>
     );
   }
+
+  const name = draftName ?? template.name;
 
   // Day is saved live in the store and linked to its routine on creation;
   // this just returns there so building a multi-day split never starts a session.
@@ -54,7 +58,7 @@ export default function TemplateScreen() {
             className="mt-2"
             value={name}
             onChangeText={(text) => {
-              setName(text);
+              setDraftName(text);
               renameTemplateWorkout(template.id, text);
             }}
             placeholder="Day name"

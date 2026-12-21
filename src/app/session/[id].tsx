@@ -8,17 +8,18 @@ import {
   lastPerformanceFor,
   sessionVolume,
 } from "@/domain";
-import { useAppStore } from "@/store";
+import { useAppStore, useStoreHydrated } from "@/store";
 
 export default function SessionDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const hydrated = useStoreHydrated();
 
   const session = useAppStore((s) => s.sessions.find((x) => x.id === id));
   const exercises = useAppStore((s) => s.exercises);
   const sessions = useAppStore((s) => s.sessions);
   const unit = useAppStore((s) => s.unit);
 
-  if (!session) {
+  if (!hydrated || !session) {
     return (
       <View className="flex-1 items-center justify-center bg-zinc-950">
         <Muted>Session not found.</Muted>
