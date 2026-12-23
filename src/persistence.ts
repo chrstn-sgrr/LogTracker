@@ -33,6 +33,8 @@ export interface PersistedState {
   exercises: Exercise[];
   sessions: Session[];
   activeSessionId: string | null;
+  /** Epoch ms when the running rest ends; null when no rest is running. */
+  restEndsAt: number | null;
   unit: Unit;
   accentId: string;
   roundedCorners: boolean;
@@ -47,6 +49,7 @@ export function defaultPersistedState(): PersistedState {
     exercises: [],
     sessions: [],
     activeSessionId: null,
+    restEndsAt: null,
     unit: "lb",
     accentId: DEFAULT_ACCENT_ID,
     roundedCorners: false,
@@ -63,6 +66,7 @@ export function selectPersistedState(state: PersistedState): PersistedState {
     exercises: state.exercises.filter((exercise) => exercise.isCustom),
     sessions: state.sessions,
     activeSessionId: state.activeSessionId,
+    restEndsAt: state.restEndsAt,
     unit: state.unit,
     accentId: state.accentId,
     roundedCorners: state.roundedCorners,
@@ -270,6 +274,12 @@ export function sanitizePersistedState(value: unknown): PersistedState {
     exercises: sanitizeCustomExercises(value.exercises) ?? defaults.exercises,
     sessions,
     activeSessionId,
+    restEndsAt:
+      activeSessionId !== null &&
+      typeof value.restEndsAt === "number" &&
+      Number.isFinite(value.restEndsAt)
+        ? value.restEndsAt
+        : defaults.restEndsAt,
     unit: isUnit(value.unit) ? value.unit : defaults.unit,
     accentId:
       typeof value.accentId === "string" &&

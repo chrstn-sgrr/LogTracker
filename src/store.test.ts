@@ -5,6 +5,7 @@ import {
   STORAGE_KEY,
   STORAGE_VERSION,
   createVersionedStorage,
+  sanitizePersistedState,
 } from "./persistence";
 import type { KeyValueStorage } from "./persistence";
 import { createSeedExercises } from "./seed";
@@ -979,5 +980,72 @@ describe("workout order and day name", () => {
     const sessionId = store.startSession();
     store.addExercisesToSession(sessionId, ["a", "b"]);
     expect(useAppStore.getState().sessions[0].exercises).toHaveLength(2);
+  });
+});
+
+describe("rest timer", () => {
+  // Rest bar item of the LogTracker polish plan: the end time lives in the store and is saved.
+  const NOW = 1_700_000_000_000;
+
+  it("starts, adjusts by 10 seconds and clears the rest end", () => {
+    const store = createAppStore(createVersionedStorage(memoryStorage()));
+    store.getState().startRest(90, NOW);
+    expect(store.getState().restEndsAt).toBe(NOW + 90_000);
+
+    store.getState().adjustRest(10, NOW + 1_000);
+    expect(store.getState().restEndsAt).toBe(NOW + 100_000);
+    store.getState().adjustRest(-10, NOW + 1_000);
+    store.getState().adjustRest(-10, NOW + 1_000);
+    expect(store.getState().restEndsAt).toBe(NOW + 80_000);
+
+    store.getState().clearRest();
+    expect(store.getState().restEndsAt).toBeNull();
+  });
+
+  it("replaces a running rest when a new set starts one", () => {
+    const store = createAppStore(createVersionedStorage(memoryStorage()));
+    store.getState().startRest(90, NOW);
+    store.getState().startRest(60, NOW + 5_000);
+    expect(store.getState().restEndsAt).toBe(NOW + 65_000);
+  });
+
+  it("ends the rest when -10 would pass zero and ignores adjusting with no rest", () => {
+    const store = createAppStore(createVersionedStorage(memoryStorage()));
+    store.getState().adjustRest(10, NOW);
+    expect(store.getState().restEndsAt).toBeNull();
+    store.getState().startRest(8, NOW);
+    store.getState().adjustRest(-10, NOW);
+    expect(store.getState().restEndsAt).toBeNull();
+  });
+
+  it("keeps the saved end time through a reload while a workout is open", () => {
+    const storage = memoryStorage();
+    const first = createAppStore(createVersionedStorage(storage));
+    first.getState().startSession();
+    first.getState().startRest(90, NOW);
+
+    const reloaded = createAppStore(createVersionedStorage(storage));
+    expect(reloaded.getState().restEndsAt).toBe(NOW + 90_000);
+  });
+
+  it("drops the rest when the workout is finished or discarded", () => {
+    const store = createAppStore(createVersionedStorage(memoryStorage()));
+    const first = store.getState().startSession();
+    store.getState().startRest(90, NOW);
+    store.getState().finishSession(first);
+    expect(store.getState().restEndsAt).toBeNull();
+
+    const second = store.getState().startSession();
+    store.getState().startRest(90, NOW);
+    store.getState().discardSession(second);
+    expect(store.getState().restEndsAt).toBeNull();
+  });
+
+  it("ignores a saved end time with no workout open", () => {
+    const state = sanitizePersistedState({
+      activeSessionId: null,
+      restEndsAt: NOW,
+    });
+    expect(state.restEndsAt).toBeNull();
   });
 });

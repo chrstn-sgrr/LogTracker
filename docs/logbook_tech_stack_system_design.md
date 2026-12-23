@@ -296,7 +296,7 @@ Progression increments are 10 lb or 5 kg for legs, and 5 lb or 2.5 kg for all ot
 
 ## 6.7 Rest Timer
 
-The default rest time is 90 seconds. Per-exercise rest can be set in the routine day editor from 30 seconds to 5 minutes in 30-second steps. The timer starts when a set is marked done, uses the exercise's snapshotted rest time or the 90-second default, and counts down on the workout screen. The rest countdown is local screen state; leaving the workout screen ends it.
+The default rest time is 90 seconds. Per-exercise rest can be set in the routine day editor from 30 seconds to 5 minutes in 30-second steps. The timer starts when a set is marked done, uses the exercise's snapshotted rest time or the 90-second default, and counts down in a bar pinned above the bottom edge of the workout screen with -10 s, +10 s and Skip. The rest end time is stored as `restEndsAt`, so the countdown survives leaving the workout and a reload; finishing or discarding the workout clears it. A set marked done gives a light vibration; rest reaching zero vibrates and plays a short sound while the app is open (`expo-haptics`, `expo-audio`; the Vibration API on web). On iOS and Android a local notification is scheduled for the rest end under a fixed id and cancelled on Skip or a new rest; permission is asked when the first rest starts. The workout screen keeps the display awake (`expo-keep-awake`).
 
 ## 6.8 Exercise Library
 
@@ -335,7 +335,7 @@ Persistence is wired into the store with Zustand's `persist` middleware. `src/pe
 - **Routines**: create a routine folder; open a routine to create, rename, delete, or start day templates. Only one session can be active at a time; if a session is active, starting a day routes to the active session instead.
 - **Day template editor**: edit the day name live, add exercises and sets, set weights and set types, edit rep-range targets, rest time, auto warmups, notes, and machine brand, and open the exercise picker.
 - **Exercise picker**: reuse the same grouped exercise list in session or template mode; selecting an exercise adds it and returns.
-- **Workout screen**: shows session volume, an optional "How are you feeling today?" check-in prompt that becomes the readiness summary once answered, today's recommendations with Apply actions, rest countdown, per-exercise cards with set rows, previous performance, and finish or discard controls. Finishing with no completed sets asks for confirmation. Discarding asks for confirmation and deletes the session.
+- **Workout screen**: shows session volume, an optional "How are you feeling today?" check-in prompt that becomes the readiness summary once answered, today's recommendations with Apply actions, pinned rest bar, per-exercise cards with set rows, previous performance, and finish or discard controls. Finishing with no completed sets asks for confirmation. Discarding asks for confirmation and deletes the session.
 - **Exercise detail**: read-only metadata for seeded and custom exercises.
 - **History tab and session detail**: list completed sessions and open a read-only detail view. Completed sessions keep their ended timestamp and snapshot configuration; they are not editable after finishing.
 - **Settings tab**: accent color, corner style, warmup generator, units, bodyweight log and chart, storage notice, and library credits.
@@ -440,7 +440,7 @@ npx expo export -p web # static web build in dist/
 
 Local persistence is built: a versioned JSON snapshot (schema version 2, key `logtracker.state`) is written through Zustand's `persist` middleware to AsyncStorage, debounced about 500 ms after the last state change and flushed when the app goes to the background or the page hides. It covers sessions, the active session id, routines (folders and day templates), custom exercises, bodyweight entries, and settings. The 250 seeded exercises are excluded from the saved state and rebuilt from the app bundle on hydration, so seed IDs stay stable without duplicating or storing seed records.
 
-The persistence layer lives in `src/persistence.ts` with the device adapter in `src/storage.ts`. It includes schema versioning, a migration entry point for older snapshots, validation and safe reset for corrupt or invalid fields, and a guard that ignores and does not overwrite snapshots from newer schema versions unless an explicit Replace data import lifts it. Temporary UI state such as the rest countdown remains in screen components and is not persisted.
+The persistence layer lives in `src/persistence.ts` with the device adapter in `src/storage.ts`. It includes schema versioning, a migration entry point for older snapshots, validation and safe reset for corrupt or invalid fields, and a guard that ignores and does not overwrite snapshots from newer schema versions unless an explicit Replace data import lifts it. The running rest's end time (`restEndsAt`) is persisted with an open workout; other temporary UI state remains in screen components.
 
 Expo SQLite remains a candidate later if records need relational queries, per-record updates, or cloud-sync operation logs. That change can keep the same store actions and data types.
 

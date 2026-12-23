@@ -7,6 +7,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFonts } from "expo-font";
 import { BG } from "@/constants";
 import { useAppStore } from "@/store";
+import { RestWatcher } from "@/rest-watcher";
 import { useFlushSavesOnBackground } from "@/use-flush-saves";
 import { getAccentPreset } from "@/theme";
 
@@ -50,6 +51,7 @@ export default function RootLayout() {
       className="bg-inset"
     >
       <StatusBar style="light" />
+      <RestWatcher />
       <View style={COLUMN_STYLE}>
       <Stack
         screenOptions={{
