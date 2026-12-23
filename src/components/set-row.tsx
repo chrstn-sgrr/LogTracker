@@ -3,7 +3,7 @@ import { Pressable, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { SetEntry, SetType, TemplateSet, Unit } from "@/types";
 import type { SetHighlights, SetProgress } from "@/domain";
-import { formatWeight, setHighlights } from "@/domain";
+import { formatSetLoad, setHighlights } from "@/domain";
 import { IconButton } from "@/components/ui";
 import { SET_TYPE_OPTIONS, TypeSheet } from "@/components/exercise-sheets";
 import { parseRepInput } from "@/components/exercise-targets";
@@ -92,6 +92,7 @@ function WeightField({
   unit,
   lockedUnit,
   tone = null,
+  bodyweight = false,
   onChange,
 }: {
   weight: number;
@@ -99,6 +100,8 @@ function WeightField({
   /** Routine editor: the unit is the Settings unit and cannot be toggled. */
   lockedUnit?: Unit;
   tone?: SetProgress | null;
+  /** The number is an added load, shown as +0 lb rather than 0 lb. */
+  bodyweight?: boolean;
   onChange: (weight: number, unit: Unit) => void;
 }) {
   const shownUnit = lockedUnit ?? unit;
@@ -120,8 +123,13 @@ function WeightField({
     <View
       className={`h-12 min-w-0 flex-[1.4] flex-row items-center rounded-xl border ${toneFace(tone)}`}
     >
+      {bodyweight && (
+        <Text className="pl-2.5 text-base font-semibold text-zinc-500">+</Text>
+      )}
       <TextInput
-        className="h-full min-w-0 flex-1 px-2.5 text-base font-semibold text-zinc-50 tabular-nums"
+        className={`h-full min-w-0 flex-1 text-base font-semibold text-zinc-50 tabular-nums ${
+          bodyweight ? "pl-0.5 pr-1" : "px-2.5"
+        }`}
         value={text}
         onChangeText={(next) => {
           const cleaned = next.replace(/[^0-9.,]/g, "");
@@ -134,7 +142,7 @@ function WeightField({
         keyboardType="decimal-pad"
         inputMode="decimal"
         returnKeyType="done"
-        accessibilityLabel={`Weight in ${shownUnit}`}
+        accessibilityLabel={`${bodyweight ? "Added weight" : "Weight"} in ${shownUnit}`}
       />
       {lockedUnit ? (
         <Text className="pr-2.5 text-sm font-semibold text-zinc-500">{shownUnit}</Text>
@@ -206,6 +214,7 @@ export function LiveSetRow({
   index,
   number,
   prevSet,
+  bodyweight = false,
   onChange,
   onRemove,
 }: {
@@ -214,11 +223,12 @@ export function LiveSetRow({
   /** 1-based position among non-warmup sets; null for warmups. */
   number: number | null;
   prevSet: SetEntry | null;
+  bodyweight?: boolean;
   onChange: (patch: SetFieldPatch) => void;
   onRemove: () => void;
 }) {
   const highlights: SetHighlights = prevSet
-    ? setHighlights(set, prevSet)
+    ? setHighlights(set, prevSet, bodyweight)
     : { weight: null, reps: null };
   return (
     <>
@@ -232,6 +242,7 @@ export function LiveSetRow({
           weight={set.weight}
           unit={set.unit}
           tone={highlights.weight}
+          bodyweight={bodyweight}
           onChange={(weight, unit) => onChange({ weight, unit })}
         />
         <TextInput
@@ -286,7 +297,7 @@ export function LiveSetRow({
         >
           <Text className="text-xs text-zinc-500">Prev</Text>
           <Text className="text-xs font-semibold text-zinc-300 tabular-nums">
-            {formatWeight(prevSet.weight, prevSet.unit)} × {prevSet.reps}
+            {formatSetLoad(prevSet.weight, prevSet.unit, bodyweight)} × {prevSet.reps}
           </Text>
         </Pressable>
       )}
@@ -300,6 +311,7 @@ export function RoutineSetRow({
   index,
   number,
   unit,
+  bodyweight = false,
   onChange,
   onRemove,
 }: {
@@ -308,6 +320,7 @@ export function RoutineSetRow({
   number: number | null;
   /** The Settings unit the routine editor is locked to. */
   unit: Unit;
+  bodyweight?: boolean;
   onChange: (patch: Partial<Pick<TemplateSet, "weight" | "unit" | "type">>) => void;
   onRemove: () => void;
 }) {
@@ -322,6 +335,7 @@ export function RoutineSetRow({
         weight={set.weight}
         unit={set.unit}
         lockedUnit={unit}
+        bodyweight={bodyweight}
         onChange={(weight, nextUnit) => onChange({ weight, unit: nextUnit })}
       />
       <IconButton icon="close" size="sm" dim label="Remove set" onPress={onRemove} />
@@ -334,10 +348,12 @@ export function FinishedSetRow({
   set,
   index,
   number,
+  bodyweight = false,
 }: {
   set: SetEntry;
   index: number;
   number: number | null;
+  bodyweight?: boolean;
 }) {
   const type: SetType = set.type ?? "working";
   const badge = setTypeBadge(type);
@@ -352,7 +368,7 @@ export function FinishedSetRow({
           {badge ?? number}
         </Text>
         <Text className="text-base font-semibold tabular-nums text-zinc-100">
-          {formatWeight(set.weight, set.unit)}
+          {formatSetLoad(set.weight, set.unit, bodyweight)}
         </Text>
         <Text className="text-sm text-zinc-600">×</Text>
         <Text className="text-base font-semibold tabular-nums text-zinc-100">

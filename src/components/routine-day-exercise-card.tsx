@@ -1,7 +1,7 @@
 import { Pressable, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { Exercise, SetType, TemplateExercise, TemplateSet, Unit } from "@/types";
-import { workingSetNumbers } from "@/domain";
+import { isBodyweightExercise, workingSetNumbers } from "@/domain";
 import { ExerciseCardHeader } from "@/components/exercise-card-header";
 import { RepRangeRow, RestRow } from "@/components/exercise-targets";
 import { RoutineSetRow } from "@/components/set-row";
@@ -46,6 +46,7 @@ export function RoutineDayExerciseCard({
   onRemoveExercise: () => void;
 }) {
   const accentHex = getAccentPreset(useAppStore((s) => s.accentId)).hex;
+  const bodyweight = isBodyweightExercise(exercise);
   const setNumbers = workingSetNumbers(entry.sets);
   return (
     <View className="rounded-2xl border border-line bg-surface p-4">
@@ -83,7 +84,7 @@ export function RoutineDayExerciseCard({
       <View className="mt-3">
         <View className="flex-row items-center gap-1.5 pb-1">
           <Label className="w-8 text-center">Set</Label>
-          <Label className="flex-1">Weight</Label>
+          <Label className="flex-1">{bodyweight ? "Added" : "Weight"}</Label>
           <View className="w-10" />
         </View>
         {entry.sets.map((set, i) => (
@@ -93,6 +94,7 @@ export function RoutineDayExerciseCard({
             index={i}
             number={setNumbers[i]}
             unit={unit}
+            bodyweight={bodyweight}
             onChange={(patch) => onChangeSet(set.id, patch)}
             onRemove={() => onRemoveSet(set.id)}
           />

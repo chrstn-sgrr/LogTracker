@@ -15,6 +15,7 @@ import {
 import {
   DEFAULT_REST_SECONDS,
   exerciseRecommendation,
+  isBodyweightExercise,
   formatElapsed,
   formatRestDuration,
   formatWeight,
@@ -141,6 +142,7 @@ export default function WorkoutScreen() {
         muscleGroup: exercise?.muscleGroup,
         readiness,
         unit,
+        bodyweight: isBodyweightExercise(exercise),
       }),
     };
   });
@@ -155,6 +157,7 @@ export default function WorkoutScreen() {
       action,
       previousEntry,
       exerciseById(entry.exerciseId)?.muscleGroup,
+      isBodyweightExercise(exerciseById(entry.exerciseId)),
     );
     for (const { setId, patch } of updates) {
       updateSet(session.id, entry.id, setId, patch);

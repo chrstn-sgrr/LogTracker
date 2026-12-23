@@ -44,6 +44,13 @@ export function lastPerformanceFor(
   return null;
 }
 
+/** Bodyweight exercises log reps; the set's weight is only the added load. */
+export function isBodyweightExercise(
+  exercise: Pick<Exercise, "exerciseType"> | undefined,
+): boolean {
+  return exercise?.exerciseType === "bodyweight_reps";
+}
+
 export type SetProgress = "yellow" | "green" | "purple";
 
 export interface SetHighlights {
@@ -57,11 +64,15 @@ export interface SetHighlights {
  * weight: +1 equivalent rep = green, +2 or more = purple, otherwise yellow.
  * Progressing sets highlight changed weight and increased reps; non-progressing
  * sets highlight whichever boxes changed (both when identical).
+ * Bodyweight sets are judged by reps alone: +1 rep = green, +2 or more =
+ * purple, and a changed added weight is only marked yellow.
  */
 export function setHighlights(
   current: Pick<SetEntry, "weight" | "unit" | "reps" | "type">,
   previous: Pick<SetEntry, "weight" | "unit" | "reps" | "type">,
+  bodyweight = false,
 ): SetHighlights {
+  if (bodyweight) return bodyweightHighlights(current, previous);
   if (
     current.type === "warmup" ||
     previous.type === "warmup" ||
@@ -94,6 +105,34 @@ export function setHighlights(
   return {
     weight: weightChanged ? "yellow" : null,
     reps: repsChanged ? "yellow" : null,
+  };
+}
+
+function bodyweightHighlights(
+  current: Pick<SetEntry, "weight" | "unit" | "reps" | "type">,
+  previous: Pick<SetEntry, "weight" | "unit" | "reps" | "type">,
+): SetHighlights {
+  if (
+    current.type === "warmup" ||
+    previous.type === "warmup" ||
+    current.reps <= 0 ||
+    previous.reps <= 0
+  ) {
+    return { weight: null, reps: null };
+  }
+  const gained = current.reps - previous.reps;
+  const weightChanged =
+    Math.abs(convertWeight(current.weight, current.unit, previous.unit) - previous.weight) >
+    1e-6;
+  const tier: SetProgress =
+    gained >= 2 ? "purple" : gained === 1 ? "green" : "yellow";
+  if (tier !== "yellow") {
+    return { weight: weightChanged ? "yellow" : null, reps: tier };
+  }
+  if (!weightChanged && gained === 0) return { weight: "yellow", reps: "yellow" };
+  return {
+    weight: weightChanged ? "yellow" : null,
+    reps: gained !== 0 ? "yellow" : null,
   };
 }
 
@@ -166,6 +205,16 @@ export const LB_PER_KG = 2.2046226218;
 export function convertWeight(weight: number, from: Unit, to: Unit): number {
   if (from === to) return weight;
   return from === "kg" ? weight * LB_PER_KG : weight / LB_PER_KG;
+}
+
+/** A set's load: the weight, or for bodyweight sets "+10 lb" and "+0 lb", never "0 lb". */
+export function formatSetLoad(
+  weight: number,
+  unit: Unit,
+  bodyweight: boolean,
+): string {
+  const text = formatWeight(Math.max(weight, 0), unit);
+  return bodyweight ? `+${text}` : text;
 }
 
 export function formatWeight(weight: number, unit: Unit): string {
@@ -319,11 +368,14 @@ function hitProgressionTarget(
   previousEntry: SessionExercise,
   beforePreviousEntry: SessionExercise | null,
   targetRepMin: number,
+  bodyweight: boolean,
 ): boolean {
   const working = previousEntry.sets.filter((s) => s.type !== "warmup");
   if (
     working.length === 0 ||
-    working.some((s) => !s.done || s.reps <= 0 || s.weight <= 0)
+    working.some(
+      (s) => !s.done || s.reps <= 0 || (!bodyweight && s.weight <= 0),
+    )
   ) {
     return false;
   }
@@ -335,8 +387,10 @@ function hitProgressionTarget(
   if (before.length === 0) return false;
   return working.every((set, i) => {
     const prev = before[i];
-    if (!prev || prev.weight <= 0 || prev.reps <= 0) return false;
-    const highlights = setHighlights(set, prev);
+    if (!prev || prev.reps <= 0 || (!bodyweight && prev.weight <= 0)) {
+      return false;
+    }
+    const highlights = setHighlights(set, prev, bodyweight);
     return (
       highlights.weight === "green" ||
       highlights.weight === "purple" ||
@@ -354,6 +408,7 @@ export function exerciseRecommendation({
   muscleGroup,
   readiness,
   unit,
+  bodyweight = false,
 }: {
   currentEntry: SessionExercise;
   previousEntry: SessionExercise | null;
@@ -361,6 +416,7 @@ export function exerciseRecommendation({
   muscleGroup: MuscleGroup | undefined;
   readiness: ReadinessCheckIn | null;
   unit: Unit;
+  bodyweight?: boolean;
 }): ExerciseRecommendation {
   if (currentEntry.sets.some((s) => s.jointPain)) {
     return {
@@ -404,7 +460,25 @@ export function exerciseRecommendation({
   }
   const targetRepMin =
     currentEntry.targetRepMin ?? previousEntry.targetRepMin ?? 0;
-  if (hitProgressionTarget(previousEntry, beforePreviousEntry, targetRepMin)) {
+  if (
+    hitProgressionTarget(
+      previousEntry,
+      beforePreviousEntry,
+      targetRepMin,
+      bodyweight,
+    )
+  ) {
+    if (bodyweight) {
+      return {
+        action: "progress",
+        title: "Ready to progress",
+        detail: `${
+          targetRepMin > 0
+            ? "All working sets hit the target."
+            : "All working sets improved over the session before."
+        } Aim for more reps today.`,
+      };
+    }
     return {
       action: "progress",
       title: "Ready to progress",
@@ -580,6 +654,7 @@ export function recommendationChanges(
   action: RecommendationAction,
   previousEntry: Pick<SessionExercise, "sets"> | null,
   muscleGroup: MuscleGroup | undefined,
+  bodyweight = false,
 ): RecommendationChanges {
   const none: RecommendationChanges = { updates: [], removeSetId: null };
   const working = entry.sets
@@ -594,7 +669,8 @@ export function recommendationChanges(
   };
 
   if (action === "progress") {
-    if (!previousEntry) return none;
+    // Bodyweight progress is more reps, which only the person can log.
+    if (!previousEntry || bodyweight) return none;
     const updates: SetPatch[] = [];
     for (const { set, index } of working) {
       const base = baseWeight(set, index);
@@ -647,7 +723,9 @@ export function recommendationChanges(
 export function canApplyRecommendation(
   recommendation: ExerciseRecommendation,
   previousEntry: SessionExercise | null,
+  bodyweight = false,
 ): boolean {
+  if (bodyweight && recommendation.action === "progress") return false;
   return (
     recommendation.action !== null &&
     (previousEntry !== null || recommendation.action === "reduce")

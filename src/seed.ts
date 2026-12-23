@@ -14,6 +14,7 @@ export function createSeedExercises(): Exercise[] {
     muscleGroup: entry.muscleGroup,
     isCustom: false,
     isMachine: entry.equipment === "Machine",
+    exerciseType: entry.exerciseType,
     equipment: entry.equipment,
     primaryMuscle: entry.primaryMuscle,
     secondaryMuscles: entry.secondaryMuscles,

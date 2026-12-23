@@ -1,6 +1,6 @@
 import { Text, View } from "react-native";
 import type { Exercise, SessionExercise } from "@/types";
-import { formatWeight, workingSetNumbers } from "@/domain";
+import { formatSetLoad, isBodyweightExercise, workingSetNumbers } from "@/domain";
 import { ExerciseCardHeader } from "@/components/exercise-card-header";
 import { rangeLabel } from "@/components/exercise-targets";
 import { FinishedSetRow } from "@/components/set-row";
@@ -16,6 +16,7 @@ export function FinishedExerciseCard({
   exercise: Exercise | undefined;
   prevPerformance: SessionExercise | null;
 }) {
+  const bodyweight = isBodyweightExercise(exercise);
   const setNumbers = workingSetNumbers(entry.sets);
   const brand = (entry.machineBrand ?? "").trim();
   const target = rangeLabel(entry.targetRepMin ?? 0, entry.targetRepMax ?? 0);
@@ -32,7 +33,7 @@ export function FinishedExerciseCard({
             {prevPerformance.sets
               .map(
                 (s) =>
-                  `${formatWeight(s.weight, s.unit)} × ${
+                  `${formatSetLoad(s.weight, s.unit, bodyweight)} × ${
                     s.reps > 0 ? s.reps : (s.targetReps ?? s.reps)
                   }`,
               )
@@ -43,7 +44,13 @@ export function FinishedExerciseCard({
 
       <View className="mt-3">
         {entry.sets.map((set, i) => (
-          <FinishedSetRow key={set.id} set={set} index={i} number={setNumbers[i]} />
+          <FinishedSetRow
+            key={set.id}
+            set={set}
+            index={i}
+            number={setNumbers[i]}
+            bodyweight={bodyweight}
+          />
         ))}
         {entry.sets.length === 0 && <Muted>No sets logged.</Muted>}
       </View>
