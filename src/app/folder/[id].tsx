@@ -8,9 +8,11 @@ import {
   IconButton,
   Input,
   Label,
+  LoadingState,
   Muted,
   Title,
 } from "@/components/ui";
+import { routineDayAction } from "@/domain";
 import { useAppStore, useStoreHydrated } from "@/store";
 
 export default function FolderScreen() {
@@ -26,6 +28,10 @@ export default function FolderScreen() {
     (s) => s.startSessionFromTemplate,
   );
   const activeSessionId = useAppStore((s) => s.activeSessionId);
+  const activeSession = useAppStore((s) =>
+    s.sessions.find((x) => x.id === s.activeSessionId),
+  );
+  const [blockedDay, setBlockedDay] = useState<string | null>(null);
 
   const [renameOpen, setRenameOpen] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
@@ -34,7 +40,8 @@ export default function FolderScreen() {
   const [dayName, setDayName] = useState("");
   const [renameValue, setRenameValue] = useState(folder?.name ?? "");
 
-  if (!hydrated || !folder) {
+  if (!hydrated) return <LoadingState />;
+  if (!folder) {
     return (
       <View className="flex-1 items-center justify-center bg-zinc-950">
         <Muted>Folder not found.</Muted>
@@ -104,13 +111,22 @@ export default function FolderScreen() {
                   </Muted>
                 </Pressable>
                 <Button
-                  title={activeSessionId ? "Continue" : "Start"}
-                  size="sm"
-                  onPress={() =>
-                    router.push(
-                      `/workout/${activeSessionId ?? startSessionFromTemplate(workout.id)}`,
-                    )
+                  title={
+                    routineDayAction(activeSession, workout.id) === "continue"
+                      ? "Continue"
+                      : "Start"
                   }
+                  size="sm"
+                  onPress={() => {
+                    const action = routineDayAction(activeSession, workout.id);
+                    if (action === "blocked") setBlockedDay(workout.name);
+                    else if (action === "continue" && activeSessionId)
+                      router.push(`/workout/${activeSessionId}`);
+                    else
+                      router.push(
+                        `/workout/${startSessionFromTemplate(workout.id)}`,
+                      );
+                  }}
                 />
               </View>
             ))}
@@ -196,6 +212,18 @@ export default function FolderScreen() {
           </View>
         </View>
       </Modal>
+
+      <ConfirmDialog
+        visible={blockedDay !== null}
+        title="Workout in progress"
+        message={`Finish or discard your open workout before starting ${blockedDay ?? "another day"}.`}
+        confirmLabel="Open workout"
+        onCancel={() => setBlockedDay(null)}
+        onConfirm={() => {
+          setBlockedDay(null);
+          if (activeSessionId) router.push(`/workout/${activeSessionId}`);
+        }}
+      />
 
       <ConfirmDialog
         visible={confirmDeleteOpen}

@@ -14,10 +14,12 @@ import {
   REST_OPTIONS,
   formatRestDuration,
   formatWeight,
+  hasLoggedSets,
   matchingPrevSet,
   setHighlights,
+  workingSetNumbers,
 } from "@/domain";
-import { IconButton, Label, Muted, Segmented, Sheet, Title } from "@/components/ui";
+import { ConfirmDialog, IconButton, Label, Muted, Segmented, Sheet, Title } from "@/components/ui";
 import { useAppStore } from "@/store";
 import { getAccentPreset } from "@/theme";
 
@@ -314,6 +316,7 @@ function RestSheet({
 function SetRow({
   set,
   index,
+  number,
   editable,
   hideDone = false,
   pickerUnit,
@@ -323,6 +326,8 @@ function SetRow({
 }: {
   set: SetEntry;
   index: number;
+  /** 1-based position among non-warmup sets; null for warmups. */
+  number: number | null;
   editable: boolean;
   hideDone?: boolean;
   pickerUnit?: Unit;
@@ -355,7 +360,7 @@ function SetRow({
               badge ? setTypeColor(setType) : "text-zinc-600"
             }`}
           >
-            {badge ?? index + 1}
+            {badge ?? number}
           </Text>
           <Text className="text-base font-semibold tabular-nums text-zinc-100">
             {formatWeight(set.weight, set.unit)}
@@ -393,7 +398,7 @@ function SetRow({
               badge ? setTypeColor(setType) : "text-zinc-600"
             }`}
           >
-            {badge ?? index + 1}
+            {badge ?? number}
           </Text>
         </Pressable>
         <PickerField
@@ -536,6 +541,8 @@ export function SessionExerciseCard({
   const isTemplate = hideDone;
   const accentHex = getAccentPreset(useAppStore((s) => s.accentId)).hex;
   const [restPickerOpen, setRestPickerOpen] = useState(false);
+  const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
+  const setNumbers = workingSetNumbers(entry.sets);
   const brand = entry.machineBrand ?? "";
   const restSeconds =
     entry.restSeconds && entry.restSeconds > 0
@@ -555,7 +562,10 @@ export function SessionExerciseCard({
         </View>
         {editable && onRemoveExercise && (
           <Pressable
-            onPress={onRemoveExercise}
+            onPress={() =>
+              hasLoggedSets(entry) ? setConfirmRemoveOpen(true) : onRemoveExercise()
+            }
+            accessibilityRole="button"
             className="-mr-1 -mt-1 px-2 py-1 active:opacity-60"
           >
             <Text className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
@@ -569,7 +579,7 @@ export function SessionExerciseCard({
         <Muted className="mt-1">Brand: {brand.trim()}</Muted>
       )}
 
-      {editable && isTemplate && onChangeMeta && (
+      {editable && onChangeMeta && (
         <View className="mt-3 flex-row items-center gap-2">
           <Label>Rep range</Label>
           <TextInput
@@ -597,7 +607,7 @@ export function SessionExerciseCard({
           />
         </View>
       )}
-      {editable && isTemplate && onChangeMeta && (
+      {editable && onChangeMeta && (
         <View className="mt-3 flex-row items-center gap-2">
           <Label>Rest</Label>
           <PickerField
@@ -618,7 +628,7 @@ export function SessionExerciseCard({
           />
         </View>
       )}
-      {hasRange && (!editable || !isTemplate) && (
+      {hasRange && !editable && (
         <Muted className="mt-2">Target: {rangeLabel} reps</Muted>
       )}
 
@@ -653,6 +663,7 @@ export function SessionExerciseCard({
             key={set.id}
             set={set}
             index={i}
+            number={setNumbers[i]}
             editable={editable}
             hideDone={hideDone}
             pickerUnit={pickerUnit}
@@ -739,6 +750,18 @@ export function SessionExerciseCard({
       {!editable && prevPerformance === null && (
         <Muted className="mt-2">First time logging this exercise.</Muted>
       )}
+
+      <ConfirmDialog
+        visible={confirmRemoveOpen}
+        title="Remove exercise"
+        message={`Remove ${exercise?.name ?? "this exercise"} and its logged sets?`}
+        confirmLabel="Remove"
+        onCancel={() => setConfirmRemoveOpen(false)}
+        onConfirm={() => {
+          setConfirmRemoveOpen(false);
+          onRemoveExercise?.();
+        }}
+      />
 
       {restPickerOpen && (
         <RestSheet

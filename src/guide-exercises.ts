@@ -326,6 +326,28 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     "equipment": "Resistance Band"
   },
   {
+    "slug": "banded-row",
+    "name": "Banded Row",
+    "muscleGroup": "back",
+    "primaryMuscle": "Back",
+    "secondaryMuscles": [
+      "Biceps",
+      "Upper Back"
+    ],
+    "equipment": "Resistance Band"
+  },
+  {
+    "slug": "barbell-row",
+    "name": "Barbell Row",
+    "muscleGroup": "back",
+    "primaryMuscle": "Back",
+    "secondaryMuscles": [
+      "Biceps",
+      "Rear Delts"
+    ],
+    "equipment": "Barbell"
+  },
+  {
     "slug": "shrug",
     "name": "Barbell Shrug",
     "muscleGroup": "back",
@@ -334,6 +356,17 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
       "Forearms"
     ],
     "equipment": "Barbell"
+  },
+  {
+    "slug": "chest-supported-row",
+    "name": "Chest Supported Row",
+    "muscleGroup": "back",
+    "primaryMuscle": "Back",
+    "secondaryMuscles": [
+      "Biceps",
+      "Rear Delts"
+    ],
+    "equipment": "Machine"
   },
   {
     "slug": "close-grip-lat-pulldown",
@@ -358,6 +391,29 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     "equipment": "Pull-up Bar"
   },
   {
+    "slug": "doorway-row",
+    "name": "Doorway Row",
+    "muscleGroup": "back",
+    "primaryMuscle": "Back",
+    "secondaryMuscles": [
+      "Biceps",
+      "Upper Back",
+      "Core"
+    ],
+    "equipment": "Doorway"
+  },
+  {
+    "slug": "dumbbell-bent-over-row",
+    "name": "Dumbbell Bent Over Row",
+    "muscleGroup": "back",
+    "primaryMuscle": "Back",
+    "secondaryMuscles": [
+      "Biceps",
+      "Rear Delts"
+    ],
+    "equipment": "Dumbbell"
+  },
+  {
     "slug": "dumbbell-shrug",
     "name": "Dumbbell Shrug",
     "muscleGroup": "back",
@@ -377,6 +433,17 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
       "Shoulders"
     ],
     "equipment": "Cable"
+  },
+  {
+    "slug": "inverted-row",
+    "name": "Inverted Row",
+    "muscleGroup": "back",
+    "primaryMuscle": "Back",
+    "secondaryMuscles": [
+      "Biceps",
+      "Core"
+    ],
+    "equipment": "Bodyweight"
   },
   {
     "slug": "l-sit-pull-up",
@@ -401,6 +468,27 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     "equipment": "Cable"
   },
   {
+    "slug": "machine-row",
+    "name": "Machine Row",
+    "muscleGroup": "back",
+    "primaryMuscle": "Back",
+    "secondaryMuscles": [
+      "Biceps"
+    ],
+    "equipment": "Machine"
+  },
+  {
+    "slug": "meadows-row",
+    "name": "Meadows Row",
+    "muscleGroup": "back",
+    "primaryMuscle": "Back",
+    "secondaryMuscles": [
+      "Biceps",
+      "Rear Delts"
+    ],
+    "equipment": "Barbell"
+  },
+  {
     "slug": "negative-pull-up",
     "name": "Negative Pull-up",
     "muscleGroup": "back",
@@ -422,6 +510,27 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
       "Core"
     ],
     "equipment": "Bodyweight"
+  },
+  {
+    "slug": "one-arm-dumbbell-row",
+    "name": "One-Arm Dumbbell Row",
+    "muscleGroup": "back",
+    "primaryMuscle": "Back",
+    "secondaryMuscles": [
+      "Biceps"
+    ],
+    "equipment": "Dumbbell"
+  },
+  {
+    "slug": "pendlay-row",
+    "name": "Pendlay Row",
+    "muscleGroup": "back",
+    "primaryMuscle": "Back",
+    "secondaryMuscles": [
+      "Biceps",
+      "Rear Delts"
+    ],
+    "equipment": "Barbell"
   },
   {
     "slug": "prone-t-raise",
@@ -455,6 +564,17 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
       "Core"
     ],
     "equipment": "Bodyweight"
+  },
+  {
+    "slug": "rack-pull",
+    "name": "Rack Pull",
+    "muscleGroup": "back",
+    "primaryMuscle": "Back",
+    "secondaryMuscles": [
+      "Glutes",
+      "Hamstrings"
+    ],
+    "equipment": "Barbell"
   },
   {
     "slug": "reverse-snow-angel",
@@ -493,6 +613,28 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     "equipment": "Bodyweight"
   },
   {
+    "slug": "seated-row",
+    "name": "Seated Cable Row",
+    "muscleGroup": "back",
+    "primaryMuscle": "Back",
+    "secondaryMuscles": [
+      "Biceps",
+      "Rear Delts"
+    ],
+    "equipment": "Cable"
+  },
+  {
+    "slug": "single-arm-cable-row",
+    "name": "Single-Arm Cable Row",
+    "muscleGroup": "back",
+    "primaryMuscle": "Back",
+    "secondaryMuscles": [
+      "Biceps",
+      "Rear Delts"
+    ],
+    "equipment": "Cable"
+  },
+  {
     "slug": "straight-arm-pulldown",
     "name": "Straight-Arm Pulldown",
     "muscleGroup": "back",
@@ -515,6 +657,17 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     "equipment": "Bodyweight"
   },
   {
+    "slug": "t-bar-row",
+    "name": "T-Bar Row",
+    "muscleGroup": "back",
+    "primaryMuscle": "Back",
+    "secondaryMuscles": [
+      "Biceps",
+      "Rear Delts"
+    ],
+    "equipment": "Machine"
+  },
+  {
     "slug": "towel-pull-up",
     "name": "Towel Pull-up",
     "muscleGroup": "back",
@@ -523,6 +676,18 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
       "Biceps",
       "Forearms",
       "Upper Back"
+    ],
+    "equipment": "Towel"
+  },
+  {
+    "slug": "towel-row",
+    "name": "Towel Row",
+    "muscleGroup": "back",
+    "primaryMuscle": "Back",
+    "secondaryMuscles": [
+      "Biceps",
+      "Upper Back",
+      "Core"
     ],
     "equipment": "Towel"
   },
@@ -2206,17 +2371,6 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     "equipment": "Resistance Band"
   },
   {
-    "slug": "banded-row",
-    "name": "Banded Row",
-    "muscleGroup": "core",
-    "primaryMuscle": "Back",
-    "secondaryMuscles": [
-      "Biceps",
-      "Upper Back"
-    ],
-    "equipment": "Resistance Band"
-  },
-  {
     "slug": "banded-woodchop",
     "name": "Banded Woodchop",
     "muscleGroup": "core",
@@ -2226,17 +2380,6 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
       "Glutes"
     ],
     "equipment": "Resistance Band"
-  },
-  {
-    "slug": "barbell-row",
-    "name": "Barbell Row",
-    "muscleGroup": "core",
-    "primaryMuscle": "Back",
-    "secondaryMuscles": [
-      "Biceps",
-      "Rear Delts"
-    ],
-    "equipment": "Barbell"
   },
   {
     "slug": "bicycle-crunch",
@@ -2288,17 +2431,6 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     "equipment": "Machine"
   },
   {
-    "slug": "chest-supported-row",
-    "name": "Chest Supported Row",
-    "muscleGroup": "core",
-    "primaryMuscle": "Back",
-    "secondaryMuscles": [
-      "Biceps",
-      "Rear Delts"
-    ],
-    "equipment": "Machine"
-  },
-  {
     "slug": "crunch",
     "name": "Crunch",
     "muscleGroup": "core",
@@ -2327,18 +2459,6 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     "equipment": "Bench"
   },
   {
-    "slug": "doorway-row",
-    "name": "Doorway Row",
-    "muscleGroup": "core",
-    "primaryMuscle": "Back",
-    "secondaryMuscles": [
-      "Biceps",
-      "Upper Back",
-      "Core"
-    ],
-    "equipment": "Doorway"
-  },
-  {
     "slug": "dragon-flag",
     "name": "Dragon Flag",
     "muscleGroup": "core",
@@ -2348,17 +2468,6 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
       "Quads"
     ],
     "equipment": "Bodyweight"
-  },
-  {
-    "slug": "dumbbell-bent-over-row",
-    "name": "Dumbbell Bent Over Row",
-    "muscleGroup": "core",
-    "primaryMuscle": "Back",
-    "secondaryMuscles": [
-      "Biceps",
-      "Rear Delts"
-    ],
-    "equipment": "Dumbbell"
   },
   {
     "slug": "dumbbell-side-bend",
@@ -2444,17 +2553,6 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     "equipment": "Bodyweight"
   },
   {
-    "slug": "inverted-row",
-    "name": "Inverted Row",
-    "muscleGroup": "core",
-    "primaryMuscle": "Back",
-    "secondaryMuscles": [
-      "Biceps",
-      "Core"
-    ],
-    "equipment": "Bodyweight"
-  },
-  {
     "slug": "lying-leg-raise",
     "name": "Lying Leg Raise",
     "muscleGroup": "core",
@@ -2465,37 +2563,6 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     "equipment": "Bodyweight"
   },
   {
-    "slug": "machine-row",
-    "name": "Machine Row",
-    "muscleGroup": "core",
-    "primaryMuscle": "Back",
-    "secondaryMuscles": [
-      "Biceps"
-    ],
-    "equipment": "Machine"
-  },
-  {
-    "slug": "meadows-row",
-    "name": "Meadows Row",
-    "muscleGroup": "core",
-    "primaryMuscle": "Back",
-    "secondaryMuscles": [
-      "Biceps",
-      "Rear Delts"
-    ],
-    "equipment": "Barbell"
-  },
-  {
-    "slug": "one-arm-dumbbell-row",
-    "name": "One-Arm Dumbbell Row",
-    "muscleGroup": "core",
-    "primaryMuscle": "Back",
-    "secondaryMuscles": [
-      "Biceps"
-    ],
-    "equipment": "Dumbbell"
-  },
-  {
     "slug": "pallof-press",
     "name": "Pallof Press",
     "muscleGroup": "core",
@@ -2504,17 +2571,6 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
       "Shoulders"
     ],
     "equipment": "Cable"
-  },
-  {
-    "slug": "pendlay-row",
-    "name": "Pendlay Row",
-    "muscleGroup": "core",
-    "primaryMuscle": "Back",
-    "secondaryMuscles": [
-      "Biceps",
-      "Rear Delts"
-    ],
-    "equipment": "Barbell"
   },
   {
     "slug": "plank-shoulder-tap",
@@ -2540,17 +2596,6 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     "equipment": "Bodyweight"
   },
   {
-    "slug": "rack-pull",
-    "name": "Rack Pull",
-    "muscleGroup": "core",
-    "primaryMuscle": "Back",
-    "secondaryMuscles": [
-      "Glutes",
-      "Hamstrings"
-    ],
-    "equipment": "Barbell"
-  },
-  {
     "slug": "reverse-crunch",
     "name": "Reverse Crunch",
     "muscleGroup": "core",
@@ -2567,17 +2612,6 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
       "Shoulders"
     ],
     "equipment": "Bodyweight"
-  },
-  {
-    "slug": "seated-row",
-    "name": "Seated Cable Row",
-    "muscleGroup": "core",
-    "primaryMuscle": "Back",
-    "secondaryMuscles": [
-      "Biceps",
-      "Rear Delts"
-    ],
-    "equipment": "Cable"
   },
   {
     "slug": "seated-knee-tuck",
@@ -2601,17 +2635,6 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     "equipment": "Bodyweight"
   },
   {
-    "slug": "single-arm-cable-row",
-    "name": "Single-Arm Cable Row",
-    "muscleGroup": "core",
-    "primaryMuscle": "Back",
-    "secondaryMuscles": [
-      "Biceps",
-      "Rear Delts"
-    ],
-    "equipment": "Cable"
-  },
-  {
     "slug": "squat-thrust",
     "name": "Squat Thrust",
     "muscleGroup": "core",
@@ -2624,35 +2647,12 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     "equipment": "Bodyweight"
   },
   {
-    "slug": "t-bar-row",
-    "name": "T-Bar Row",
-    "muscleGroup": "core",
-    "primaryMuscle": "Back",
-    "secondaryMuscles": [
-      "Biceps",
-      "Rear Delts"
-    ],
-    "equipment": "Machine"
-  },
-  {
     "slug": "toe-touch",
     "name": "Toe Touch",
     "muscleGroup": "core",
     "primaryMuscle": "Core",
     "secondaryMuscles": [],
     "equipment": "Bodyweight"
-  },
-  {
-    "slug": "towel-row",
-    "name": "Towel Row",
-    "muscleGroup": "core",
-    "primaryMuscle": "Back",
-    "secondaryMuscles": [
-      "Biceps",
-      "Upper Back",
-      "Core"
-    ],
-    "equipment": "Towel"
   },
   {
     "slug": "v-up",

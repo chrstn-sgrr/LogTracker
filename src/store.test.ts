@@ -675,3 +675,115 @@ describe("persistence", () => {
     expect(storage.snapshot()).toBe(newerPayload);
   });
 });
+
+describe("routine day and live workout fixes", () => {
+  beforeEach(() => {
+    useAppStore.setState({
+      exercises: [],
+      sessions: [],
+      activeSessionId: null,
+      unit: "lb",
+      warmupScheme: [
+        { percent: 50, reps: "6-10" },
+        { percent: 80, reps: "2-6" },
+      ],
+      folders: [],
+      templateWorkouts: [],
+    });
+  });
+
+  it("remembers the routine day a workout started from", () => {
+    const store = useAppStore.getState();
+    const folderId = store.addFolder("Upper / Lower");
+    const upper = store.addTemplateWorkout(folderId, "Upper A");
+    const lower = store.addTemplateWorkout(folderId, "Lower A");
+    const sessionId = store.startSessionFromTemplate(lower);
+    const session = useAppStore.getState().sessions.find((s) => s.id === sessionId)!;
+    expect(session.templateId).toBe(lower);
+    expect(session.templateId).not.toBe(upper);
+    const blank = useAppStore.getState().startSession();
+    expect(
+      useAppStore.getState().sessions.find((s) => s.id === blank)!.templateId,
+    ).toBeUndefined();
+  });
+
+  it("changes rest time and rep target for the open workout only", () => {
+    const store = useAppStore.getState();
+    store.addCustomExercise("Bench Press", "chest");
+    const exerciseId = useAppStore.getState().exercises[0].id;
+    const folderId = store.addFolder("Push");
+    const dayId = store.addTemplateWorkout(folderId, "Day 1");
+    store.addExerciseToTemplate(dayId, exerciseId);
+    const sessionId = useAppStore.getState().startSessionFromTemplate(dayId);
+    const entryId = useAppStore.getState().sessions[0].exercises[0].id;
+
+    useAppStore.getState().updateSessionExercise(sessionId, entryId, {
+      restSeconds: 150,
+      targetRepMin: 6,
+      targetRepMax: 8,
+    });
+
+    const entry = useAppStore.getState().sessions[0].exercises[0];
+    expect(entry).toMatchObject({ restSeconds: 150, targetRepMin: 6, targetRepMax: 8 });
+    const day = useAppStore.getState().templateWorkouts[0].exercises[0];
+    expect(day.restSeconds).toBeUndefined();
+    expect(day.repMin).toBeUndefined();
+  });
+
+  it("refreshes auto warmups in the open workout when the scheme changes", () => {
+    const store = useAppStore.getState();
+    store.addCustomExercise("Squat", "legs");
+    const exerciseId = useAppStore.getState().exercises[0].id;
+    const sessionId = store.startSession();
+    store.addExerciseToSession(sessionId, exerciseId);
+    const entryId = useAppStore.getState().sessions[0].exercises[0].id;
+    store.addSet(sessionId, entryId, "working");
+    const setId = useAppStore.getState().sessions[0].exercises[0].sets[0].id;
+    store.updateSessionExercise(sessionId, entryId, { autoWarmups: true });
+    store.updateSet(sessionId, entryId, setId, { weight: 200, unit: "lb", reps: 5 });
+    expect(
+      useAppStore.getState().sessions[0].exercises[0].sets.map((s) => s.weight),
+    ).toEqual([100, 160, 200]);
+
+    useAppStore.getState().setWarmupScheme([{ percent: 60, reps: "5" }]);
+
+    const sets = useAppStore.getState().sessions[0].exercises[0].sets;
+    expect(sets.map((s) => [s.type, s.weight, s.targetReps])).toEqual([
+      ["warmup", 120, "5"],
+      ["working", 200, undefined],
+    ]);
+  });
+
+  it("leaves finished workouts alone when the scheme changes", () => {
+    const store = useAppStore.getState();
+    store.addCustomExercise("Squat", "legs");
+    const exerciseId = useAppStore.getState().exercises[0].id;
+    const sessionId = store.startSession();
+    store.addExerciseToSession(sessionId, exerciseId);
+    const entryId = useAppStore.getState().sessions[0].exercises[0].id;
+    store.addSet(sessionId, entryId, "working");
+    const setId = useAppStore.getState().sessions[0].exercises[0].sets[0].id;
+    store.updateSessionExercise(sessionId, entryId, { autoWarmups: true });
+    store.updateSet(sessionId, entryId, setId, { weight: 200, unit: "lb", reps: 5 });
+    useAppStore.getState().finishSession(sessionId);
+
+    useAppStore.getState().setWarmupScheme([{ percent: 60, reps: "5" }]);
+
+    expect(
+      useAppStore.getState().sessions[0].exercises[0].sets.map((s) => s.weight),
+    ).toEqual([100, 160, 200]);
+  });
+});
+
+describe("guide exercises", () => {
+  it("files the guide's Back exercises under back, not core", () => {
+    const byName = (name: string) => GUIDE_EXERCISES.find((e) => e.name === name);
+    for (const name of ["Barbell Row", "Seated Cable Row", "T-Bar Row", "Rack Pull"]) {
+      expect(byName(name)?.muscleGroup).toBe("back");
+    }
+    const strayBack = GUIDE_EXERCISES.filter(
+      (e) => e.primaryMuscle === "Back" && e.muscleGroup !== "back",
+    );
+    expect(strayBack).toEqual([]);
+  });
+});

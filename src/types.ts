@@ -77,6 +77,8 @@ export interface Session {
   startedAt: number;
   endedAt: number | null;
   exercises: SessionExercise[];
+  /** Routine day this workout started from; absent for free-form workouts. */
+  templateId?: string;
   readiness?: ReadinessCheckIn;
 }
 

@@ -176,7 +176,9 @@ function sanitizeSessions(value: unknown[]): Session[] {
     if (item.endedAt !== null && !isFiniteNumber(item.endedAt)) continue;
     const exercises = sanitizeSessionExercises(item.exercises);
     if (!exercises) continue;
-    sessions.push({ ...(item as unknown as Session), exercises });
+    const session = { ...(item as unknown as Session), exercises };
+    if (typeof session.templateId !== "string") delete session.templateId;
+    sessions.push(session);
   }
   return sessions;
 }

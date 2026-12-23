@@ -1,7 +1,7 @@
 import { ScrollView, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Button, ConfirmDialog, EmptyState, Input, Label, Muted } from "@/components/ui";
+import { Button, ConfirmDialog, EmptyState, Input, Label, LoadingState, Muted } from "@/components/ui";
 import { SessionExerciseCard } from "@/components/session-exercise-card";
 import type { SessionExercise } from "@/types";
 import { useAppStore, useStoreHydrated } from "@/store";
@@ -28,7 +28,8 @@ export default function TemplateScreen() {
   const [draftName, setDraftName] = useState<string | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
-  if (!hydrated || !template) {
+  if (!hydrated) return <LoadingState />;
+  if (!template) {
     return (
       <View className="flex-1 items-center justify-center bg-zinc-950">
         <Muted>Workout not found.</Muted>

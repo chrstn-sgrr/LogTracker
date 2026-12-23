@@ -329,3 +329,15 @@ export function Segmented<T extends string>({
     </View>
   );
 }
+
+/**
+ * Detail screens show this while saved data hydrates. The static web shell
+ * renders the same markup, so the first client render matches it.
+ */
+export function LoadingState() {
+  return (
+    <View className="flex-1 items-center justify-center bg-zinc-950">
+      <Muted>Loading…</Muted>
+    </View>
+  );
+}

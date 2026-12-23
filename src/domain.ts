@@ -117,6 +117,37 @@ export function matchingPrevSet(
   return matches[order] ?? null;
 }
 
+/**
+ * Display numbers for a card's sets: non-warmup sets count 1..n in order,
+ * so warmups before them never shift the numbering. Warmups get null.
+ */
+export function workingSetNumbers(
+  sets: Pick<SetEntry, "type">[],
+): (number | null)[] {
+  let next = 1;
+  return sets.map((s) => (s.type === "warmup" ? null : next++));
+}
+
+/** True when removing the exercise would lose a done set or a typed rep count. */
+export function hasLoggedSets(entry: Pick<SessionExercise, "sets">): boolean {
+  return entry.sets.some((s) => s.done || s.reps > 0);
+}
+
+export type RoutineDayAction = "continue" | "start" | "blocked";
+
+/**
+ * What a routine day's button does: Continue only for the day the open
+ * workout started from, Start when nothing is open, and blocked when a
+ * different (or free-form) workout is open and must be finished first.
+ */
+export function routineDayAction(
+  activeSession: Pick<Session, "templateId"> | null | undefined,
+  templateId: string,
+): RoutineDayAction {
+  if (!activeSession) return "start";
+  return activeSession.templateId === templateId ? "continue" : "blocked";
+}
+
 /** Total volume (weight x reps) over completed working sets, converted to `unit`. */
 export function sessionVolume(session: Session, unit: Unit): number {
   let volume = 0;
@@ -346,7 +377,7 @@ export function exerciseRecommendation({
       } Add ${formatWeight(
         progressionIncrement(muscleGroup, unit),
         unit,
-      )} next time.`,
+      )} today.`,
     };
   }
   return {

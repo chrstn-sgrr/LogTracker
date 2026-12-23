@@ -117,7 +117,12 @@ export interface AppState {
     patch: Partial<
       Pick<
         SessionExercise,
-        "machineBrand" | "notes" | "targetRepMin" | "targetRepMax" | "autoWarmups"
+        | "machineBrand"
+        | "notes"
+        | "targetRepMin"
+        | "targetRepMax"
+        | "restSeconds"
+        | "autoWarmups"
       >
     >,
   ) => void;
@@ -371,7 +376,20 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
 
   setRoundedCorners: (rounded) => set({ roundedCorners: rounded }),
 
-  setWarmupScheme: (scheme) => set({ warmupScheme: scheme }),
+  setWarmupScheme: (scheme) =>
+    set((state) => ({
+      warmupScheme: scheme,
+      sessions: state.sessions.map((session) =>
+        session.id === state.activeSessionId
+          ? {
+              ...session,
+              exercises: session.exercises.map((e) =>
+                syncAutoWarmups(e, scheme),
+              ),
+            }
+          : session,
+      ),
+    })),
 
   logBodyweight: (weight, unit) => {
     if (!Number.isFinite(weight) || weight <= 0) return;
@@ -569,6 +587,7 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
       startedAt: Date.now(),
       endedAt: null,
       exercises,
+      templateId: template?.id,
     };
     set((state) => ({
       sessions: [session, ...state.sessions],
