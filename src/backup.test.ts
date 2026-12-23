@@ -6,6 +6,7 @@ import {
 } from "./backup";
 import {
   STORAGE_VERSION,
+  createDebouncedStorage,
   createVersionedStorage,
   selectPersistedState,
 } from "./persistence";
@@ -174,8 +175,7 @@ describe("backup export and import", () => {
   });
 });
 
-// Review finding: a newer-version snapshot blocks every write, which silently
-// dropped an explicit Replace data; the import must be saved.
+// Invariant: Replace data lifts the newer-version write guard, so the import is saved.
 describe("import over data from a newer app version", () => {
   it("saves the imported snapshot and later changes", () => {
     const entries = new Map<string, string>();
@@ -193,7 +193,8 @@ describe("import over data from a newer app version", () => {
       state: { unit: "kg" },
     });
     adapter.setItem("logtracker.state", newer);
-    const target = createAppStore(createVersionedStorage(adapter));
+    const saves = createDebouncedStorage(createVersionedStorage(adapter), 500);
+    const target = createAppStore(saves);
     const parsed = parseBackup(
       serializeBackup(
         selectPersistedState(seededStore().getState()),
@@ -204,6 +205,7 @@ describe("import over data from a newer app version", () => {
 
     target.getState().replaceData(parsed.state);
     target.getState().setAccent("amber");
+    saves.flush();
 
     const saved = JSON.parse(entries.get("logtracker.state")!);
     expect(saved.version).toBe(STORAGE_VERSION);
