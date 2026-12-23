@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
+import type { Exercise } from "@/types";
 import { router, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, SectionList, Text, View } from "react-native";
-import { EmptyState, Input, Label } from "@/components/ui";
-import { groupExercises } from "@/domain";
+import { Button, EmptyState, Input, Label } from "@/components/ui";
+import { groupExercises, recentExerciseIds } from "@/domain";
 import { useAppStore } from "@/store";
+import { getAccentPreset } from "@/theme";
 
 export default function ExercisePickerScreen() {
   const { sessionId, templateId } = useLocalSearchParams<{
@@ -12,18 +14,45 @@ export default function ExercisePickerScreen() {
     templateId?: string;
   }>();
   const exercises = useAppStore((s) => s.exercises);
-  const addExerciseToSession = useAppStore((s) => s.addExerciseToSession);
-  const addExerciseToTemplate = useAppStore((s) => s.addExerciseToTemplate);
+  const sessions = useAppStore((s) => s.sessions);
+  const accentHex = getAccentPreset(useAppStore((s) => s.accentId)).hex;
+  const addExercisesToSession = useAppStore((s) => s.addExercisesToSession);
+  const addExercisesToTemplate = useAppStore((s) => s.addExercisesToTemplate);
   const [search, setSearch] = useState("");
+  // Insertion order is the order the exercises land in the workout.
+  const [picked, setPicked] = useState<string[]>([]);
 
-  const sections = useMemo(
-    () =>
-      groupExercises(exercises, search).map((group) => ({
-        title: group.muscleGroup,
-        data: group.equipmentGroups,
-      })),
-    [exercises, search],
-  );
+  const sections = useMemo(() => {
+    const groups = groupExercises(exercises, search).map((group) => ({
+      title: group.muscleGroup as string,
+      data: group.equipmentGroups,
+    }));
+    if (search.trim() !== "") return groups;
+    const recent = recentExerciseIds(sessions)
+      .map((id) => exercises.find((e) => e.id === id))
+      .filter((e): e is Exercise => e !== undefined);
+    return recent.length === 0
+      ? groups
+      : [
+          { title: "Recent", data: [{ equipment: "Recently used", exercises: recent }] },
+          ...groups,
+        ];
+  }, [exercises, sessions, search]);
+
+  const toggle = (id: string) =>
+    setPicked((current) =>
+      current.includes(id) ? current.filter((x) => x !== id) : [...current, id],
+    );
+
+  const addPicked = () => {
+    if (picked.length === 0) return;
+    if (templateId) {
+      addExercisesToTemplate(templateId, picked);
+    } else if (sessionId) {
+      addExercisesToSession(sessionId, picked);
+    }
+    router.back();
+  };
 
   return (
     <View className="flex-1 bg-zinc-950">
@@ -37,7 +66,7 @@ export default function ExercisePickerScreen() {
       </View>
       <SectionList
         sections={sections}
-        keyExtractor={(item) => item.equipment}
+        keyExtractor={(item, index) => `${item.equipment}-${index}`}
         contentContainerClassName="px-4 pb-8"
         keyboardShouldPersistTaps="handled"
         stickySectionHeadersEnabled={false}
@@ -65,27 +94,29 @@ export default function ExercisePickerScreen() {
                 {item.exercises.length}
               </Text>
             </View>
-            {item.exercises.map((exercise, i) => (
-              <Pressable
-                key={exercise.id}
-                onPress={() => {
-                  if (templateId) {
-                    addExerciseToTemplate(templateId, exercise.id);
-                  } else if (sessionId) {
-                    addExerciseToSession(sessionId, exercise.id);
-                  }
-                  router.back();
-                }}
-                className={`flex-row items-center gap-3 px-3 py-3 active:bg-white/[0.05] ${
-                  i > 0 ? "border-t border-white/[0.06]" : ""
-                }`}
-              >
-                <Text className="flex-1 text-base font-medium text-zinc-100">
-                  {exercise.name}
-                </Text>
-                <Ionicons name="add" size={16} color="#52525b" />
-              </Pressable>
-            ))}
+            {item.exercises.map((exercise, i) => {
+              const selected = picked.includes(exercise.id);
+              return (
+                <Pressable
+                  key={exercise.id}
+                  onPress={() => toggle(exercise.id)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: selected }}
+                  className={`flex-row items-center gap-3 px-3 py-3 active:bg-white/[0.05] ${
+                    selected ? "bg-white/[0.06]" : ""
+                  } ${i > 0 ? "border-t border-white/[0.06]" : ""}`}
+                >
+                  <Text className="flex-1 text-base font-medium text-zinc-100">
+                    {exercise.name}
+                  </Text>
+                  <Ionicons
+                    name={selected ? "checkmark-circle" : "add"}
+                    size={selected ? 20 : 16}
+                    color={selected ? accentHex : "#52525b"}
+                  />
+                </Pressable>
+              );
+            })}
           </View>
         )}
         ListEmptyComponent={
@@ -95,6 +126,15 @@ export default function ExercisePickerScreen() {
           />
         }
       />
+      {picked.length > 0 && (
+        <View className="border-t border-line bg-zinc-950 px-4 py-3">
+          <Button
+            title={`Add ${picked.length} exercise${picked.length === 1 ? "" : "s"}`}
+            className="w-full self-stretch"
+            onPress={addPicked}
+          />
+        </View>
+      )}
     </View>
   );
 }

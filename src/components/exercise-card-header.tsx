@@ -1,0 +1,67 @@
+import { Pressable, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import type { Exercise } from "@/types";
+import { Label, Title } from "@/components/ui";
+
+/** Muscle group and name, with optional move up / move down and Remove. */
+export function ExerciseCardHeader({
+  exercise,
+  fallbackName,
+  onMoveUp,
+  onMoveDown,
+  onRemove,
+}: {
+  exercise: Exercise | undefined;
+  /** Name saved on the entry, shown when a deleted custom exercise no longer resolves. */
+  fallbackName?: string;
+  /** Undefined hides the control; null shows it disabled at the end of the list. */
+  onMoveUp?: (() => void) | null;
+  onMoveDown?: (() => void) | null;
+  onRemove?: () => void;
+}) {
+  const arrow = (
+    icon: "chevron-up" | "chevron-down",
+    label: string,
+    onPress: (() => void) | null | undefined,
+  ) =>
+    onPress === undefined ? null : (
+      <Pressable
+        onPress={onPress ?? undefined}
+        disabled={onPress === null}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ disabled: onPress === null }}
+        className="h-9 w-9 items-center justify-center rounded-full active:bg-zinc-800"
+      >
+        <Ionicons
+          name={icon}
+          size={18}
+          color={onPress === null ? "#3f3f46" : "#a1a1aa"}
+        />
+      </Pressable>
+    );
+  return (
+    <View className="flex-row items-start justify-between">
+      <View className="min-w-0 flex-1 gap-0.5">
+        {exercise && <Label>{exercise.muscleGroup}</Label>}
+        <Title>{exercise?.name ?? fallbackName ?? "Unknown exercise"}</Title>
+      </View>
+      <View className="-mr-2 -mt-1.5 flex-row items-center">
+        {arrow("chevron-up", "Move exercise up", onMoveUp)}
+        {arrow("chevron-down", "Move exercise down", onMoveDown)}
+        {onRemove && (
+          <Pressable
+            onPress={onRemove}
+            accessibilityRole="button"
+            accessibilityLabel="Remove exercise"
+            className="px-2 py-2 active:opacity-60"
+          >
+            <Text className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
+              Remove
+            </Text>
+          </Pressable>
+        )}
+      </View>
+    </View>
+  );
+}

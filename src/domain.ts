@@ -526,3 +526,186 @@ export function formatDateTime(timestamp: number): string {
     minute: "2-digit",
   });
 }
+
+export type ReadinessTone = "ready" | "reduced" | "low" | "none";
+
+export function readinessLabel(status: ReadinessStatus): string {
+  switch (status) {
+    case "ready":
+      return "Ready";
+    case "reduced":
+      return "Reduced readiness";
+    case "low":
+      return "Low readiness";
+    default:
+      return "Not checked in";
+  }
+}
+
+/** One-line recap of a check-in's answers for the workout screen. */
+export function readinessSummary(readiness: ReadinessCheckIn): string {
+  return [
+    `Sleep ${readiness.sleep}`,
+    readiness.soreness === "none"
+      ? "No soreness"
+      : `${readiness.soreness} soreness${
+          readiness.soreMuscles.length
+            ? ` (${readiness.soreMuscles.join(", ")})`
+            : ""
+        }`,
+    `Nutrition ${readiness.nutrition}`,
+    `Pre-workout ${readiness.preWorkoutMeal ? "yes" : "no"}`,
+    `Stress ${readiness.stress}`,
+  ].join(" · ");
+}
+
+export interface SetPatch {
+  setId: string;
+  patch: Partial<Pick<SetEntry, "weight" | "unit">>;
+}
+
+export interface RecommendationChanges {
+  updates: SetPatch[];
+  /** Set to delete after the updates, when the advice drops a set. */
+  removeSetId: string | null;
+}
+
+/**
+ * The set edits that applying a recommendation makes to a workout card.
+ * Warmups are never touched; sets with no weight borrow last time's
+ * matching set, converted to the set's own unit.
+ */
+export function recommendationChanges(
+  entry: Pick<SessionExercise, "sets">,
+  action: RecommendationAction,
+  previousEntry: Pick<SessionExercise, "sets"> | null,
+  muscleGroup: MuscleGroup | undefined,
+): RecommendationChanges {
+  const none: RecommendationChanges = { updates: [], removeSetId: null };
+  const working = entry.sets
+    .map((set, index) => ({ set, index }))
+    .filter(({ set }) => set.type !== "warmup");
+  const baseWeight = (set: SetEntry, index: number) => {
+    if (set.weight > 0) return set.weight;
+    const prevSet = previousEntry
+      ? matchingPrevSet(entry.sets, index, previousEntry.sets as SetEntry[])
+      : null;
+    return prevSet ? convertWeight(prevSet.weight, prevSet.unit, set.unit) : 0;
+  };
+
+  if (action === "progress") {
+    if (!previousEntry) return none;
+    const updates: SetPatch[] = [];
+    for (const { set, index } of working) {
+      const base = baseWeight(set, index);
+      if (base > 0) {
+        updates.push({
+          setId: set.id,
+          patch: { weight: base + progressionIncrement(muscleGroup, set.unit) },
+        });
+      }
+    }
+    return { updates, removeSetId: null };
+  }
+
+  if (action === "maintain") {
+    if (!previousEntry) return none;
+    const updates: SetPatch[] = [];
+    for (const { set, index } of working) {
+      const prevSet = matchingPrevSet(
+        entry.sets,
+        index,
+        previousEntry.sets as SetEntry[],
+      );
+      if (prevSet) {
+        updates.push({
+          setId: set.id,
+          patch: { weight: prevSet.weight, unit: prevSet.unit },
+        });
+      }
+    }
+    return { updates, removeSetId: null };
+  }
+
+  const updates: SetPatch[] = [];
+  for (const { set, index } of working) {
+    const base = baseWeight(set, index);
+    if (base > 0) {
+      updates.push({
+        setId: set.id,
+        patch: { weight: roundWarmupWeight(base * 0.9, set.unit) },
+      });
+    }
+  }
+  return {
+    updates,
+    removeSetId: working.length > 1 ? working[working.length - 1].set.id : null,
+  };
+}
+
+/** Whether a recommendation can be applied: it needs last time's sets, except easing off. */
+export function canApplyRecommendation(
+  recommendation: ExerciseRecommendation,
+  previousEntry: SessionExercise | null,
+): boolean {
+  return (
+    recommendation.action !== null &&
+    (previousEntry !== null || recommendation.action === "reduce")
+  );
+}
+
+/** Move the item with `id` one place up (-1) or down (1); other moves return the same array. */
+export function moveItem<T extends { id: string }>(
+  items: T[],
+  id: string,
+  direction: -1 | 1,
+): T[] {
+  const from = items.findIndex((item) => item.id === id);
+  const to = from + direction;
+  if (from < 0 || to < 0 || to >= items.length) return items;
+  const next = items.slice();
+  [next[from], next[to]] = [next[to], next[from]];
+  return next;
+}
+
+/** Exercise ids in order of most recent use, newest first, each once. */
+export function recentExerciseIds(
+  sessions: Pick<Session, "startedAt" | "exercises">[],
+  limit = 8,
+): string[] {
+  const seen = new Set<string>();
+  const ordered = sessions.slice().sort((a, b) => b.startedAt - a.startedAt);
+  for (const session of ordered) {
+    for (const entry of session.exercises) seen.add(entry.exerciseId);
+    if (seen.size >= limit) break;
+  }
+  return [...seen].slice(0, limit);
+}
+
+/** Working sets done out of all working sets; warmups count toward neither. */
+export function sessionSetCounts(
+  session: Pick<Session, "exercises">,
+): { done: number; total: number } {
+  let done = 0;
+  let total = 0;
+  for (const entry of session.exercises) {
+    for (const set of entry.sets) {
+      if (set.type === "warmup") continue;
+      total += 1;
+      if (set.done) done += 1;
+    }
+  }
+  return { done, total };
+}
+
+/** "17:05" under an hour, "1:02:03" from an hour on. */
+export function formatElapsed(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+  const ss = String(seconds).padStart(2, "0");
+  return hours > 0
+    ? `${hours}:${String(minutes).padStart(2, "0")}:${ss}`
+    : `${minutes}:${ss}`;
+}

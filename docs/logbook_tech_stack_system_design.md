@@ -156,7 +156,14 @@ src/
 │   └── _layout.tsx            # Root stack and theme variables
 ├── components/
 │   ├── readiness-sheet.tsx    # Readiness check-in modal
-│   ├── session-exercise-card.tsx  # Set rows, set types, previous performance
+│   ├── live-exercise-card.tsx     # Exercise in the open workout: advice line, sets, More fold
+│   ├── routine-day-exercise-card.tsx  # Exercise in a routine day editor
+│   ├── finished-exercise-card.tsx # Read-only exercise in a finished workout
+│   ├── set-row.tsx                # Live, routine and finished set rows, inline weight field
+│   ├── exercise-sheets.tsx        # Set type and rest pickers
+│   ├── exercise-targets.tsx       # Rep range and rest rows, shared meta patch type
+│   ├── exercise-card-header.tsx   # Name, move up/down, remove
+│   ├── finish-summary-sheet.tsx   # Totals shown before a workout is saved
 │   └── ui.tsx                 # Cards, sheets, buttons, inputs, segmented controls
 ├── domain.ts                  # Pure workout and recommendation logic
 ├── persistence.ts             # Versioned snapshot schema, migration, storage wrapper, debounced saves

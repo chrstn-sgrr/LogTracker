@@ -81,6 +81,8 @@ export interface Session {
   exercises: SessionExercise[];
   /** Routine day this workout started from; absent for free-form workouts. */
   templateId?: string;
+  /** Routine day name when the workout started, kept even if the day is renamed or deleted. */
+  dayName?: string;
   readiness?: ReadinessCheckIn;
 }
 
