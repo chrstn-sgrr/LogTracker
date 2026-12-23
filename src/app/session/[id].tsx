@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from "expo-router";
 import { ScrollView, View } from "react-native";
-import { SessionExerciseCard } from "@/components/session-exercise-card";
+import { FinishedExerciseCard } from "@/components/finished-exercise-card";
 import { Card, LoadingState, Muted, Title } from "@/components/ui";
 import {
   formatDateTime,
@@ -42,7 +42,7 @@ export default function SessionDetailScreen() {
         </Card>
 
         {session.exercises.map((entry) => (
-          <SessionExerciseCard
+          <FinishedExerciseCard
             key={entry.id}
             entry={entry}
             exercise={exercises.find((e) => e.id === entry.exerciseId)}

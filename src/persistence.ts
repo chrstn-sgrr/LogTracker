@@ -178,6 +178,7 @@ function sanitizeSessions(value: unknown[]): Session[] {
     if (!exercises) continue;
     const session = { ...(item as unknown as Session), exercises };
     if (typeof session.templateId !== "string") delete session.templateId;
+    if (typeof session.dayName !== "string") delete session.dayName;
     sessions.push(session);
   }
   return sessions;

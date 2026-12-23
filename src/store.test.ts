@@ -930,3 +930,54 @@ describe("routine days", () => {
   });
 });
 
+describe("workout order and day name", () => {
+  beforeEach(() => {
+    useAppStore.setState({
+      exercises: [],
+      sessions: [],
+      activeSessionId: null,
+      folders: [],
+      templateWorkouts: [],
+    });
+  });
+
+  it("moves exercises up and down inside a workout", () => {
+    const store = useAppStore.getState();
+    const sessionId = store.startSession();
+    store.addExercisesToSession(sessionId, ["a", "b", "c"]);
+    const ids = () =>
+      useAppStore.getState().sessions[0].exercises.map((e) => e.exerciseId);
+    const entryId = (exerciseId: string) =>
+      useAppStore.getState().sessions[0].exercises.find((e) => e.exerciseId === exerciseId)!.id;
+    expect(ids()).toEqual(["a", "b", "c"]);
+    store.moveExerciseInSession(sessionId, entryId("c"), -1);
+    expect(ids()).toEqual(["a", "c", "b"]);
+    store.moveExerciseInSession(sessionId, entryId("a"), -1);
+    expect(ids()).toEqual(["a", "c", "b"]);
+    store.moveExerciseInSession(sessionId, entryId("a"), 1);
+    expect(ids()).toEqual(["c", "a", "b"]);
+  });
+
+  it("moves exercises inside a routine day and a started workout keeps that order and the day name", () => {
+    const store = useAppStore.getState();
+    const folderId = store.addFolder("Split");
+    const dayId = store.addTemplateWorkout(folderId, "Upper A");
+    store.addExercisesToTemplate(dayId, ["a", "b"]);
+    const day = () => useAppStore.getState().templateWorkouts[0];
+    store.moveExerciseInTemplate(dayId, day().exercises[1].id, -1);
+    expect(day().exercises.map((e) => e.exerciseId)).toEqual(["b", "a"]);
+
+    const sessionId = store.startSessionFromTemplate(dayId);
+    store.renameTemplateWorkout(dayId, "Renamed");
+    const started = useAppStore.getState().sessions.find((s) => s.id === sessionId)!;
+    expect(started.exercises.map((e) => e.exerciseId)).toEqual(["b", "a"]);
+    expect(started.dayName).toBe("Upper A");
+  });
+
+  it("adds several exercises to a workout in one step", () => {
+    const store = useAppStore.getState();
+    const sessionId = store.startSession();
+    store.addExercisesToSession(sessionId, ["a", "b"]);
+    expect(useAppStore.getState().sessions[0].exercises).toHaveLength(2);
+  });
+});

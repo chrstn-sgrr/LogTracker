@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_WARMUP_SCHEME,
   REST_OPTIONS,
+  canApplyRecommendation,
   chartPoints,
   countSessionsUsing,
   convertWeight,
   exerciseRecommendation,
   exerciseEquipment,
   formatDaysAgo,
+  formatElapsed,
   formatRestDuration,
   formatWeight,
   generateWarmups,
@@ -17,12 +19,18 @@ import {
   lastDoneAt,
   lastPerformanceFor,
   matchingPrevSet,
+  moveItem,
   normalizeBrand,
   progressionIncrement,
+  readinessLabel,
   readinessScore,
+  readinessSummary,
+  recentExerciseIds,
+  recommendationChanges,
   readinessStatus,
   roundWarmupWeight,
   routineDayAction,
+  sessionSetCounts,
   sessionVolume,
   setHighlights,
   workingSetNumbers,
@@ -639,5 +647,172 @@ describe("progression advice wording", () => {
       unit: "lb",
     });
     expect(result.detail).toMatch(/Add 5 lb today\.$/);
+  });
+});
+
+describe("recommendationChanges", () => {
+  const withType = (
+    e: SessionExercise,
+    types: (SetEntry["type"])[],
+  ): SessionExercise => ({
+    ...e,
+    sets: e.sets.map((set, i) => ({ ...set, type: types[i] })),
+  });
+
+  it("progress adds the muscle group's step to each working set and skips warmups", () => {
+    const current = withType(
+      entry("bench", [
+        [95, 0, false],
+        [135, 0, false],
+        [135, 0, false],
+      ]),
+      ["warmup", "working", "working"],
+    );
+    const previous = entry("bench", [[135, 8, true]]);
+    const result = recommendationChanges(current, "progress", previous, "chest");
+    expect(result.updates).toEqual([
+      { setId: "1", patch: { weight: 140 } },
+      { setId: "2", patch: { weight: 140 } },
+    ]);
+    expect(result.removeSetId).toBeNull();
+  });
+
+  it("progress on legs adds 10 lb and borrows last time's weight for an empty set, converting kg", () => {
+    const current = entry("squat", [[0, 0, false, "lb"]]);
+    const previous = entry("squat", [[100, 5, true, "kg"]]);
+    const [update] = recommendationChanges(current, "progress", previous, "legs").updates;
+    expect(update.patch.weight).toBeCloseTo(100 * 2.2046226218 + 10, 5);
+  });
+
+  it("progress and maintain change nothing without a previous workout", () => {
+    const current = entry("bench", [[135, 0, false]]);
+    expect(recommendationChanges(current, "progress", null, "chest")).toEqual({
+      updates: [],
+      removeSetId: null,
+    });
+    expect(recommendationChanges(current, "maintain", null, "chest").updates).toEqual([]);
+  });
+
+  it("maintain copies the matching previous set's weight and unit", () => {
+    const current = entry("bench", [[150, 0, false, "lb"]]);
+    const previous = entry("bench", [[60, 8, true, "kg"]]);
+    expect(recommendationChanges(current, "maintain", previous, "chest").updates).toEqual([
+      { setId: "0", patch: { weight: 60, unit: "kg" } },
+    ]);
+  });
+
+  it("reduce takes about 10% off, rounds to a loadable weight and drops the last working set", () => {
+    const current = entry("bench", [
+      [200, 5, false],
+      [200, 5, false],
+      [200, 5, false],
+    ]);
+    const result = recommendationChanges(current, "reduce", null, "chest");
+    expect(result.updates.map((u) => u.patch.weight)).toEqual([180, 180, 180]);
+    expect(result.removeSetId).toBe("2");
+  });
+
+  it("reduce keeps a single working set", () => {
+    const current = entry("bench", [[200, 5, false]]);
+    expect(recommendationChanges(current, "reduce", null, "chest").removeSetId).toBeNull();
+  });
+});
+
+describe("canApplyRecommendation", () => {
+  const advice = (action: "progress" | "maintain" | "reduce" | null) => ({
+    action,
+    title: "t",
+    detail: "d",
+  });
+  it("needs history except for easing off, and needs an action", () => {
+    const previous = entry("bench", [[135, 8, true]]);
+    expect(canApplyRecommendation(advice("progress"), previous)).toBe(true);
+    expect(canApplyRecommendation(advice("progress"), null)).toBe(false);
+    expect(canApplyRecommendation(advice("reduce"), null)).toBe(true);
+    expect(canApplyRecommendation(advice(null), previous)).toBe(false);
+  });
+});
+
+describe("readiness labels", () => {
+  it("names each status", () => {
+    expect(readinessLabel("ready")).toBe("Ready");
+    expect(readinessLabel("reduced")).toBe("Reduced readiness");
+    expect(readinessLabel("low")).toBe("Low readiness");
+    expect(readinessLabel("unknown")).toBe("Not checked in");
+  });
+
+  it("summarises a check-in on one line", () => {
+    expect(
+      readinessSummary({
+        sleep: "good",
+        soreness: "mild",
+        soreMuscles: ["chest", "arms"],
+        nutrition: "met",
+        preWorkoutMeal: true,
+        stress: "low",
+      }),
+    ).toBe(
+      "Sleep good · mild soreness (chest, arms) · Nutrition met · Pre-workout yes · Stress low",
+    );
+    expect(
+      readinessSummary({
+        sleep: "poor",
+        soreness: "none",
+        soreMuscles: [],
+        nutrition: "missed",
+        preWorkoutMeal: false,
+        stress: "high",
+      }),
+    ).toBe("Sleep poor · No soreness · Nutrition missed · Pre-workout no · Stress high");
+  });
+});
+
+describe("moveItem", () => {
+  const items = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  it("swaps an item with its neighbour", () => {
+    expect(moveItem(items, "b", -1).map((i) => i.id)).toEqual(["b", "a", "c"]);
+    expect(moveItem(items, "b", 1).map((i) => i.id)).toEqual(["a", "c", "b"]);
+  });
+  it("leaves the list alone at either end or for an unknown id", () => {
+    expect(moveItem(items, "a", -1)).toBe(items);
+    expect(moveItem(items, "c", 1)).toBe(items);
+    expect(moveItem(items, "zzz", 1)).toBe(items);
+  });
+  it("does not mutate its input", () => {
+    moveItem(items, "a", 1);
+    expect(items.map((i) => i.id)).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("recentExerciseIds", () => {
+  it("lists exercises newest session first, each once, up to the limit", () => {
+    const sessions = [
+      session(100, [entry("squat", [[1, 1, true]])]),
+      session(300, [entry("bench", [[1, 1, true]]), entry("row", [[1, 1, true]])]),
+      session(200, [entry("bench", [[1, 1, true]]), entry("curl", [[1, 1, true]])]),
+    ];
+    expect(recentExerciseIds(sessions)).toEqual(["bench", "row", "curl", "squat"]);
+    expect(recentExerciseIds(sessions, 2)).toEqual(["bench", "row"]);
+  });
+});
+
+describe("sessionSetCounts", () => {
+  it("counts working sets only", () => {
+    const e = entry("bench", [
+      [95, 5, true],
+      [135, 8, true],
+      [135, 8, false],
+    ]);
+    e.sets[0].type = "warmup";
+    expect(sessionSetCounts(session(1, [e]))).toEqual({ done: 1, total: 2 });
+  });
+});
+
+describe("formatElapsed", () => {
+  it("shows minutes and seconds under an hour, then hours", () => {
+    expect(formatElapsed(0)).toBe("0:00");
+    expect(formatElapsed(65_000)).toBe("1:05");
+    expect(formatElapsed(3_723_000)).toBe("1:02:03");
+    expect(formatElapsed(-5)).toBe("0:00");
   });
 });

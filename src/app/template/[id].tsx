@@ -2,8 +2,7 @@ import { ScrollView, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Button, ConfirmDialog, EmptyState, Input, Label, LoadingState, Muted } from "@/components/ui";
-import { SessionExerciseCard } from "@/components/session-exercise-card";
-import type { SessionExercise } from "@/types";
+import { RoutineDayExerciseCard } from "@/components/routine-day-exercise-card";
 import { useAppStore, useStoreHydrated } from "@/store";
 
 export default function TemplateScreen() {
@@ -22,6 +21,7 @@ export default function TemplateScreen() {
   const addSetToTemplate = useAppStore((s) => s.addSetToTemplate);
   const updateTemplateSet = useAppStore((s) => s.updateTemplateSet);
   const updateTemplateExercise = useAppStore((s) => s.updateTemplateExercise);
+  const moveExerciseInTemplate = useAppStore((s) => s.moveExerciseInTemplate);
   const removeSetFromTemplate = useAppStore((s) => s.removeSetFromTemplate);
 
   // Null until edited so a fresh render after store hydration shows the saved name.
@@ -73,73 +73,37 @@ export default function TemplateScreen() {
           />
         )}
 
-        {template.exercises.map((entry) => {
-          const mappedEntry = {
-            id: entry.id,
-            exerciseId: entry.exerciseId,
-            machineBrand: entry.machineBrand ?? "",
-            notes: entry.notes ?? "",
-            targetRepMin: entry.repMin,
-            targetRepMax: entry.repMax,
-            restSeconds: entry.restSeconds,
-            autoWarmups: entry.autoWarmups,
-            sets: entry.sets.map((s) => ({
-              id: s.id,
-              weight: s.weight,
-              unit: s.unit,
-              reps: 0,
-              done: false,
-              type: s.type,
-            })),
-          } as SessionExercise;
-          return (
-            <SessionExerciseCard
-              key={entry.id}
-              entry={mappedEntry}
-              exercise={exerciseById(entry.exerciseId)}
-              prevPerformance={null}
-              editable
-              hideDone
-              pickerUnit={unit}
-              onChangeSet={(setId, patch) =>
-                updateTemplateSet(template.id, entry.id, setId, {
-                  ...(patch.weight !== undefined ? { weight: patch.weight } : {}),
-                  ...(patch.unit !== undefined ? { unit: patch.unit } : {}),
-                  ...(patch.type !== undefined ? { type: patch.type } : {}),
-                })
-              }
-              onChangeMeta={(patch) =>
-                updateTemplateExercise(template.id, entry.id, {
-                  ...(patch.machineBrand !== undefined
-                    ? { machineBrand: patch.machineBrand }
-                    : {}),
-                  ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
-                  ...(patch.targetRepMin !== undefined
-                    ? { repMin: patch.targetRepMin }
-                    : {}),
-                  ...(patch.targetRepMax !== undefined
-                    ? { repMax: patch.targetRepMax }
-                    : {}),
-                  ...(patch.restSeconds !== undefined
-                    ? { restSeconds: patch.restSeconds }
-                    : {}),
-                  ...(patch.autoWarmups !== undefined
-                    ? { autoWarmups: patch.autoWarmups }
-                    : {}),
-                })
-              }
-              onRemoveSet={(setId) =>
-                removeSetFromTemplate(template.id, entry.id, setId)
-              }
-              onAddSet={(type) =>
-                addSetToTemplate(template.id, entry.id, type)
-              }
-              onRemoveExercise={() =>
-                removeExerciseFromTemplate(template.id, entry.id)
-              }
-            />
-          );
-        })}
+        {template.exercises.map((entry, i, all) => (
+          <RoutineDayExerciseCard
+            key={entry.id}
+            entry={entry}
+            exercise={exerciseById(entry.exerciseId)}
+            unit={unit}
+            onMoveUp={
+              i > 0
+                ? () => moveExerciseInTemplate(template.id, entry.id, -1)
+                : null
+            }
+            onMoveDown={
+              i < all.length - 1
+                ? () => moveExerciseInTemplate(template.id, entry.id, 1)
+                : null
+            }
+            onChangeSet={(setId, patch) =>
+              updateTemplateSet(template.id, entry.id, setId, patch)
+            }
+            onChangeExercise={(patch) =>
+              updateTemplateExercise(template.id, entry.id, patch)
+            }
+            onRemoveSet={(setId) =>
+              removeSetFromTemplate(template.id, entry.id, setId)
+            }
+            onAddSet={(type) => addSetToTemplate(template.id, entry.id, type)}
+            onRemoveExercise={() =>
+              removeExerciseFromTemplate(template.id, entry.id)
+            }
+          />
+        ))}
 
         <Button
           title="Add exercise"

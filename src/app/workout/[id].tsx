@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { SessionExerciseCard } from "@/components/session-exercise-card";
+import { LiveExerciseCard } from "@/components/live-exercise-card";
+import { FinishSummarySheet } from "@/components/finish-summary-sheet";
 import { ReadinessSheet } from "@/components/readiness-sheet";
 import {
   Button,
-  Card,
   ConfirmDialog,
   EmptyState,
   Label,
@@ -14,16 +14,16 @@ import {
 } from "@/components/ui";
 import {
   DEFAULT_REST_SECONDS,
-  convertWeight,
   exerciseRecommendation,
-  formatDateTime,
+  formatElapsed,
   formatRestDuration,
   formatWeight,
   lastPerformanceFor,
-  matchingPrevSet,
-  progressionIncrement,
+  readinessLabel,
   readinessStatus,
-  roundWarmupWeight,
+  readinessSummary,
+  recommendationChanges,
+  sessionSetCounts,
   sessionVolume,
 } from "@/domain";
 import type { RecommendationAction } from "@/domain";
@@ -41,6 +41,7 @@ export default function WorkoutScreen() {
   const removeExerciseFromSession = useAppStore(
     (s) => s.removeExerciseFromSession,
   );
+  const moveExerciseInSession = useAppStore((s) => s.moveExerciseInSession);
   const addSet = useAppStore((s) => s.addSet);
   const updateSet = useAppStore((s) => s.updateSet);
   const updateSessionExercise = useAppStore((s) => s.updateSessionExercise);
@@ -50,7 +51,8 @@ export default function WorkoutScreen() {
   const setReadiness = useAppStore((s) => s.setReadiness);
 
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
-  const [confirmFinishOpen, setConfirmFinishOpen] = useState(false);
+  const [finishedAt, setFinishedAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const [readinessOpen, setReadinessOpen] = useState(false);
   const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
   const [restRemaining, setRestRemaining] = useState(0);
@@ -70,6 +72,11 @@ export default function WorkoutScreen() {
     }, 1000);
     return () => clearInterval(id);
   }, [restEndsAt]);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (session && session.endedAt !== null) {
@@ -92,14 +99,6 @@ export default function WorkoutScreen() {
 
   const readiness = session.readiness ?? null;
   const readinessState = readinessStatus(readiness);
-  const readinessLabel =
-    readinessState === "ready"
-      ? "Ready"
-      : readinessState === "reduced"
-        ? "Reduced readiness"
-        : readinessState === "low"
-          ? "Low readiness"
-          : "Not checked in";
   const readinessColor =
     readinessState === "ready"
       ? "text-accent"
@@ -108,21 +107,7 @@ export default function WorkoutScreen() {
         : readinessState === "low"
           ? "text-red-400"
           : "text-zinc-50";
-  const readinessSummary = readiness
-    ? [
-        `Sleep ${readiness.sleep}`,
-        readiness.soreness === "none"
-          ? "No soreness"
-          : `${readiness.soreness} soreness${
-              readiness.soreMuscles.length
-                ? ` (${readiness.soreMuscles.join(", ")})`
-                : ""
-            }`,
-        `Nutrition ${readiness.nutrition}`,
-        `Pre-workout ${readiness.preWorkoutMeal ? "yes" : "no"}`,
-        `Stress ${readiness.stress}`,
-      ].join(" · ")
-    : null;
+  const setCounts = sessionSetCounts(session);
 
   const recommendations = session.exercises.map((entry) => {
     const previousEntry = lastPerformanceFor(
@@ -165,69 +150,36 @@ export default function WorkoutScreen() {
     action: RecommendationAction,
     previousEntry: SessionExercise | null,
   ) => {
-    const working = entry.sets
-      .map((set, index) => ({ set, index }))
-      .filter(({ set }) => set.type !== "warmup");
-    const muscleGroup = exerciseById(entry.exerciseId)?.muscleGroup;
-    const baseWeight = (set: SessionExercise["sets"][number], index: number) => {
-      if (set.weight > 0) return set.weight;
-      const prevSet = previousEntry
-        ? matchingPrevSet(entry.sets, index, previousEntry.sets)
-        : null;
-      return prevSet ? convertWeight(prevSet.weight, prevSet.unit, set.unit) : 0;
-    };
-
-    if (action === "progress") {
-      if (!previousEntry) return;
-      for (const { set, index } of working) {
-        const base = baseWeight(set, index);
-        if (base > 0) {
-          updateSet(session.id, entry.id, set.id, {
-            weight: base + progressionIncrement(muscleGroup, set.unit),
-          });
-        }
-      }
-      return;
+    const { updates, removeSetId } = recommendationChanges(
+      entry,
+      action,
+      previousEntry,
+      exerciseById(entry.exerciseId)?.muscleGroup,
+    );
+    for (const { setId, patch } of updates) {
+      updateSet(session.id, entry.id, setId, patch);
     }
-
-    if (action === "maintain") {
-      if (!previousEntry) return;
-      for (const { set, index } of working) {
-        const prevSet = matchingPrevSet(entry.sets, index, previousEntry.sets);
-        if (prevSet) {
-          updateSet(session.id, entry.id, set.id, {
-            weight: prevSet.weight,
-            unit: prevSet.unit,
-          });
-        }
-      }
-      return;
-    }
-
-    for (const { set, index } of working) {
-      const base = baseWeight(set, index);
-      if (base > 0) {
-        updateSet(session.id, entry.id, set.id, {
-          weight: roundWarmupWeight(base * 0.9, set.unit),
-        });
-      }
-    }
-    if (working.length > 1) {
-      removeSet(session.id, entry.id, working[working.length - 1].set.id);
-    }
+    if (removeSetId) removeSet(session.id, entry.id, removeSetId);
   };
 
   return (
     <View className="flex-1 bg-zinc-950">
       <ScrollView contentContainerClassName="gap-4 p-4">
         <View>
-          <Muted>{formatDateTime(session.startedAt)}</Muted>
-          <View className="mt-1 flex-row items-baseline gap-2">
+          <Text className="text-2xl font-bold text-zinc-50" numberOfLines={1}>
+            {session.dayName ?? "Workout"}
+          </Text>
+          <View className="mt-1 flex-row items-baseline gap-4">
             <Text className="text-3xl font-bold text-zinc-50 tabular-nums">
-              {formatWeight(sessionVolume(session, unit), unit)}
+              {formatElapsed(now - session.startedAt)}
             </Text>
-            <Label>volume</Label>
+            <Text className="text-base font-semibold text-zinc-300 tabular-nums">
+              {setCounts.done} of {setCounts.total} sets
+            </Text>
           </View>
+          <Muted className="mt-1 tabular-nums">
+            {formatWeight(sessionVolume(session, unit), unit)} volume
+          </Muted>
         </View>
 
         <View className="flex-row items-center gap-3 border-b border-line pb-2">
@@ -242,11 +194,12 @@ export default function WorkoutScreen() {
                 readiness ? readinessColor : "text-zinc-50"
               }`}
             >
-              {readiness ? readinessLabel : "How are you feeling today?"}
+              {readiness ? readinessLabel(readinessState) : "How are you feeling today?"}
             </Text>
             <Muted className="mt-0.5 text-xs">
-              {readinessSummary ??
-                "A few quick answers tune today's recommendations. Optional."}
+              {readiness
+                ? readinessSummary(readiness)
+                : "A few quick answers tune today's recommendations. Optional."}
             </Muted>
           </View>
           <Button
@@ -256,44 +209,6 @@ export default function WorkoutScreen() {
             onPress={() => setReadinessOpen(true)}
           />
         </View>
-
-        {session.exercises.length > 0 && (
-          <Card>
-            <Label>Today&apos;s recommendations</Label>
-            {recommendations.map(
-              ({ entry, exercise, previousEntry, recommendation }) => (
-                <View
-                  key={entry.id}
-                  className="mt-3 flex-row items-center justify-between gap-3"
-                >
-                  <View className="flex-1">
-                    <Text className="text-sm font-semibold text-zinc-100">
-                      {exercise?.name ?? "Unknown exercise"}
-                    </Text>
-                    <Text className="mt-0.5 text-xs text-zinc-400">
-                      {recommendation.title}. {recommendation.detail}
-                    </Text>
-                  </View>
-                  {recommendation.action &&
-                    (previousEntry || recommendation.action === "reduce") && (
-                      <Button
-                        title="Apply"
-                        size="sm"
-                        variant="secondary"
-                        onPress={() =>
-                          applyRecommendation(
-                            entry,
-                            recommendation.action!,
-                            previousEntry,
-                          )
-                        }
-                      />
-                    )}
-                </View>
-              ),
-            )}
-          </Card>
-        )}
 
         {restEndsAt !== null && (
           <View className="rounded-2xl border border-accent/30 bg-accent/10 p-4">
@@ -319,40 +234,54 @@ export default function WorkoutScreen() {
           />
         )}
 
-        {session.exercises.map((entry) => (
-          <SessionExerciseCard
-            key={entry.id}
-            entry={entry}
-            exercise={exerciseById(entry.exerciseId)}
-            prevPerformance={lastPerformanceFor(
-              entry.exerciseId,
-              sessions,
-              session.startedAt,
-              entry.machineBrand,
-            )}
-            editable
-            onChangeSet={(setId, patch) => {
-              const target = entry.sets.find((s) => s.id === setId);
-              if (patch.done === true && !target?.done) {
-                const restSeconds =
-                  entry.restSeconds && entry.restSeconds > 0
-                    ? entry.restSeconds
-                    : DEFAULT_REST_SECONDS;
-                setRestEndsAt(Date.now() + restSeconds * 1000);
-                setRestRemaining(restSeconds);
+        {recommendations.map(
+          ({ entry, exercise, previousEntry, recommendation }, i, all) => (
+            <LiveExerciseCard
+              key={entry.id}
+              entry={entry}
+              exercise={exercise}
+              prevPerformance={previousEntry}
+              recommendation={recommendation}
+              onApplyRecommendation={() =>
+                applyRecommendation(
+                  entry,
+                  recommendation.action!,
+                  previousEntry,
+                )
               }
-              updateSet(session.id, entry.id, setId, patch);
-            }}
-            onChangeMeta={(patch) =>
-              updateSessionExercise(session.id, entry.id, patch)
-            }
-            onRemoveSet={(setId) => removeSet(session.id, entry.id, setId)}
-            onAddSet={(type) => addSet(session.id, entry.id, type)}
-            onRemoveExercise={() =>
-              removeExerciseFromSession(session.id, entry.id)
-            }
-          />
-        ))}
+              onMoveUp={
+                i > 0
+                  ? () => moveExerciseInSession(session.id, entry.id, -1)
+                  : null
+              }
+              onMoveDown={
+                i < all.length - 1
+                  ? () => moveExerciseInSession(session.id, entry.id, 1)
+                  : null
+              }
+              onChangeSet={(setId, patch) => {
+                const target = entry.sets.find((s) => s.id === setId);
+                if (patch.done === true && !target?.done) {
+                  const restSeconds =
+                    entry.restSeconds && entry.restSeconds > 0
+                      ? entry.restSeconds
+                      : DEFAULT_REST_SECONDS;
+                  setRestEndsAt(Date.now() + restSeconds * 1000);
+                  setRestRemaining(restSeconds);
+                }
+                updateSet(session.id, entry.id, setId, patch);
+              }}
+              onChangeMeta={(patch) =>
+                updateSessionExercise(session.id, entry.id, patch)
+              }
+              onRemoveSet={(setId) => removeSet(session.id, entry.id, setId)}
+              onAddSet={(type) => addSet(session.id, entry.id, type)}
+              onRemoveExercise={() =>
+                removeExerciseFromSession(session.id, entry.id)
+              }
+            />
+          ),
+        )}
 
         <Button
           title="Add exercise"
@@ -364,18 +293,11 @@ export default function WorkoutScreen() {
         />
 
         <View className="mt-2 gap-3">
-          <Button title="Finish workout" className="w-full self-stretch" onPress={() => {
-            const completedSets = session.exercises.reduce(
-              (count, entry) => count + entry.sets.filter((s) => s.done).length,
-              0,
-            );
-            if (completedSets === 0) {
-              setConfirmFinishOpen(true);
-              return;
-            }
-            finishSession(session.id);
-            router.replace("/(tabs)");
-          }} />
+          <Button
+            title="Finish workout"
+            className="w-full self-stretch"
+            onPress={() => setFinishedAt(Date.now())}
+          />
           <Button
             title="Discard workout"
             variant="destructive"
@@ -393,18 +315,19 @@ export default function WorkoutScreen() {
         />
       )}
 
-      <ConfirmDialog
-        visible={confirmFinishOpen}
-        title="Finish workout"
-        message="No completed sets yet. Finish anyway?"
-        confirmLabel="Finish"
-        onCancel={() => setConfirmFinishOpen(false)}
-        onConfirm={() => {
-          setConfirmFinishOpen(false);
-          finishSession(session.id);
-          router.replace("/(tabs)");
-        }}
-      />
+      {finishedAt !== null && (
+        <FinishSummarySheet
+          session={session}
+          unit={unit}
+          now={finishedAt}
+          onSave={() => {
+            setFinishedAt(null);
+            finishSession(session.id);
+            router.replace("/(tabs)");
+          }}
+          onClose={() => setFinishedAt(null)}
+        />
+      )}
 
       <ConfirmDialog
         visible={confirmDiscardOpen}

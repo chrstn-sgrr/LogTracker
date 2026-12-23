@@ -6,6 +6,7 @@ import {
   DEFAULT_WARMUP_SCHEME,
   generateWarmups,
   heaviestWorkingSet,
+  moveItem,
 } from "./domain";
 import type { WarmupStep } from "./domain";
 import {
@@ -107,6 +108,12 @@ export interface AppState {
   startSession: (startedAt?: number) => string;
   addExerciseToSession: (sessionId: string, exerciseId: string) => void;
   removeExerciseFromSession: (sessionId: string, sessionExerciseId: string) => void;
+  addExercisesToSession: (sessionId: string, exerciseIds: string[]) => void;
+  moveExerciseInSession: (
+    sessionId: string,
+    sessionExerciseId: string,
+    direction: -1 | 1,
+  ) => void;
   addSet: (
     sessionId: string,
     sessionExerciseId: string,
@@ -156,6 +163,12 @@ export interface AppState {
   moveTemplateWorkout: (id: string, direction: -1 | 1) => void;
   addExerciseToTemplate: (templateId: string, exerciseId: string) => void;
   removeExerciseFromTemplate: (templateId: string, templateExerciseId: string) => void;
+  addExercisesToTemplate: (templateId: string, exerciseIds: string[]) => void;
+  moveExerciseInTemplate: (
+    templateId: string,
+    templateExerciseId: string,
+    direction: -1 | 1,
+  ) => void;
   addSetToTemplate: (
     templateId: string,
     templateExerciseId: string,
@@ -282,10 +295,28 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
   },
 
   addExerciseToSession: (sessionId, exerciseId) =>
+    get().addExercisesToSession(sessionId, [exerciseId]),
+
+  addExercisesToSession: (sessionId, exerciseIds) =>
     set((state) => ({
       sessions: updateSession(state.sessions, sessionId, (session) => ({
         ...session,
-        exercises: [...session.exercises, { id: uid(), exerciseId, sets: [] }],
+        exercises: [
+          ...session.exercises,
+          ...exerciseIds.map((exerciseId) => ({
+            id: uid(),
+            exerciseId,
+            sets: [],
+          })),
+        ],
+      })),
+    })),
+
+  moveExerciseInSession: (sessionId, sessionExerciseId, direction) =>
+    set((state) => ({
+      sessions: updateSession(state.sessions, sessionId, (session) => ({
+        ...session,
+        exercises: moveItem(session.exercises, sessionExerciseId, direction),
       })),
     })),
 
@@ -555,6 +586,9 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
     }),
 
   addExerciseToTemplate: (templateId, exerciseId) =>
+    get().addExercisesToTemplate(templateId, [exerciseId]),
+
+  addExercisesToTemplate: (templateId, exerciseIds) =>
     set((state) => ({
       templateWorkouts: updateTemplate(
         state.templateWorkouts,
@@ -563,12 +597,24 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
           ...w,
           exercises: [
             ...w.exercises,
-            {
+            ...exerciseIds.map((exerciseId) => ({
               id: uid(),
               exerciseId,
-              sets: [{ id: uid(), weight: 0, unit: state.unit, type: "working" }],
-            },
+              sets: [{ id: uid(), weight: 0, unit: state.unit, type: "working" as const }],
+            })),
           ],
+        }),
+      ),
+    })),
+
+  moveExerciseInTemplate: (templateId, templateExerciseId, direction) =>
+    set((state) => ({
+      templateWorkouts: updateTemplate(
+        state.templateWorkouts,
+        templateId,
+        (w) => ({
+          ...w,
+          exercises: moveItem(w.exercises, templateExerciseId, direction),
         }),
       ),
     })),
@@ -679,6 +725,7 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
       endedAt: null,
       exercises,
       templateId: template?.id,
+      dayName: template?.name,
     };
     set((state) => ({
       sessions: [session, ...state.sessions],
