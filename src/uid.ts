@@ -1,7 +1,6 @@
+import { randomUUID } from "expo-crypto";
+
+/** RFC 4122 v4 UUID; Supabase uuid columns reject any other id format. */
 export function uid(): string {
-  const c = globalThis.crypto;
-  if (c && typeof c.randomUUID === "function") {
-    return c.randomUUID();
-  }
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  return randomUUID();
 }

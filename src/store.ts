@@ -12,6 +12,7 @@ import type { WarmupStep } from "./domain";
 import {
   STORAGE_KEY,
   STORAGE_VERSION,
+  createDebouncedStorage,
   createVersionedStorage,
   mergePersistedState,
   migratePersistedState,
@@ -36,6 +37,12 @@ import type {
   TemplateWorkout,
   Unit,
 } from "./types";
+import {
+  updateSession,
+  updateSessionEntry,
+  updateTemplate,
+  updateTemplateEntry,
+} from "./store-updates";
 import { uid } from "./uid";
 
 function todayKey(): string {
@@ -164,9 +171,13 @@ export interface AppState {
     setId: string,
   ) => void;
   startSessionFromTemplate: (templateId: string) => string;
+  /** Replace all saved data, e.g. from an imported backup. */
+  replaceData: (data: PersistedState) => void;
 }
 
 const createAppState: StateCreator<AppState> = (set, get) => ({
+  replaceData: (data) => set((state) => mergePersistedState(data, state)),
+
   exercises: createSeedExercises(),
   sessions: [],
   activeSessionId: null,
@@ -210,157 +221,129 @@ const createAppState: StateCreator<AppState> = (set, get) => ({
 
   addExerciseToSession: (sessionId, exerciseId) =>
     set((state) => ({
-      sessions: state.sessions.map((session) =>
-        session.id === sessionId
-          ? {
-              ...session,
-              exercises: [
-                ...session.exercises,
-                { id: uid(), exerciseId, sets: [] },
-              ],
-            }
-          : session,
-      ),
+      sessions: updateSession(state.sessions, sessionId, (session) => ({
+        ...session,
+        exercises: [...session.exercises, { id: uid(), exerciseId, sets: [] }],
+      })),
     })),
 
   removeExerciseFromSession: (sessionId, sessionExerciseId) =>
     set((state) => ({
-      sessions: state.sessions.map((session) =>
-        session.id === sessionId
-          ? {
-              ...session,
-              exercises: session.exercises.filter(
-                (e) => e.id !== sessionExerciseId,
-              ),
-            }
-          : session,
-      ),
+      sessions: updateSession(state.sessions, sessionId, (session) => ({
+        ...session,
+        exercises: session.exercises.filter((e) => e.id !== sessionExerciseId),
+      })),
     })),
 
   addSet: (sessionId, sessionExerciseId, type) =>
     set((state) => ({
-      sessions: state.sessions.map((session) =>
-        session.id === sessionId
-          ? {
-              ...session,
-              exercises: session.exercises.map((entry) =>
-                entry.id === sessionExerciseId
-                  ? {
-                      ...entry,
-                      sets: [
-                        ...entry.sets,
-                        {
-                          id: uid(),
-                          weight: 0,
-                          unit: state.unit,
-                          reps: 0,
-                          done: false,
-                          type: type ?? "working",
-                        },
-                      ],
-                    }
-                  : entry,
-              ),
-            }
-          : session,
+      sessions: updateSessionEntry(
+        state.sessions,
+        sessionId,
+        sessionExerciseId,
+        (entry) => ({
+          ...entry,
+          sets: [
+            ...entry.sets,
+            {
+              id: uid(),
+              weight: 0,
+              unit: state.unit,
+              reps: 0,
+              done: false,
+              type: type ?? "working",
+            },
+          ],
+        }),
       ),
     })),
 
   updateSet: (sessionId, sessionExerciseId, setId, patch) =>
     set((state) => ({
-      sessions: state.sessions.map((session) =>
-        session.id === sessionId
-          ? {
-              ...session,
-              exercises: session.exercises.map((entry) => {
-                if (entry.id !== sessionExerciseId) return entry;
-                const target = entry.sets.find((s) => s.id === setId);
-                let next: SessionExercise = {
-                  ...entry,
-                  sets: entry.sets.map((s) =>
-                    s.id === setId ? { ...s, ...patch } : s,
-                  ),
-                };
-                const touchesWorking =
-                  patch.weight !== undefined ||
-                  patch.unit !== undefined ||
-                  patch.type !== undefined;
-                if (
-                  entry.autoWarmups &&
-                  touchesWorking &&
-                  (target?.type !== "warmup" || patch.type !== undefined)
-                ) {
-                  next = syncAutoWarmups(next, state.warmupScheme);
-                }
-                return next;
-              }),
-            }
-          : session,
+      sessions: updateSessionEntry(
+        state.sessions,
+        sessionId,
+        sessionExerciseId,
+        (entry) => {
+          const target = entry.sets.find((s) => s.id === setId);
+          let next: SessionExercise = {
+            ...entry,
+            sets: entry.sets.map((s) =>
+              s.id === setId ? { ...s, ...patch } : s,
+            ),
+          };
+          const touchesWorking =
+            patch.weight !== undefined ||
+            patch.unit !== undefined ||
+            patch.type !== undefined;
+          if (
+            entry.autoWarmups &&
+            touchesWorking &&
+            (target?.type !== "warmup" || patch.type !== undefined)
+          ) {
+            next = syncAutoWarmups(next, state.warmupScheme);
+          }
+          return next;
+        },
       ),
     })),
 
   removeSet: (sessionId, sessionExerciseId, setId) =>
     set((state) => ({
-      sessions: state.sessions.map((session) =>
-        session.id === sessionId
-          ? {
-              ...session,
-              exercises: session.exercises.map((entry) => {
-                if (entry.id !== sessionExerciseId) return entry;
-                const removed = entry.sets.find((s) => s.id === setId);
-                const next: SessionExercise = {
-                  ...entry,
-                  sets: entry.sets.filter((s) => s.id !== setId),
-                };
-                return entry.autoWarmups && removed?.type !== "warmup"
-                  ? syncAutoWarmups(next, state.warmupScheme)
-                  : next;
-              }),
-            }
-          : session,
+      sessions: updateSessionEntry(
+        state.sessions,
+        sessionId,
+        sessionExerciseId,
+        (entry) => {
+          const removed = entry.sets.find((s) => s.id === setId);
+          const next: SessionExercise = {
+            ...entry,
+            sets: entry.sets.filter((s) => s.id !== setId),
+          };
+          return entry.autoWarmups && removed?.type !== "warmup"
+            ? syncAutoWarmups(next, state.warmupScheme)
+            : next;
+        },
       ),
     })),
 
   updateSessionExercise: (sessionId, sessionExerciseId, patch) =>
     set((state) => ({
-      sessions: state.sessions.map((session) =>
-        session.id === sessionId
-          ? {
-              ...session,
-              exercises: session.exercises.map((entry) => {
-                if (entry.id !== sessionExerciseId) return entry;
-                let next: SessionExercise = { ...entry, ...patch };
-                if (patch.autoWarmups && !entry.autoWarmups) {
-                  next = syncAutoWarmups(next, state.warmupScheme);
-                } else if (patch.autoWarmups === false && entry.autoWarmups) {
-                  next = {
-                    ...next,
-                    sets: next.sets.map((s) =>
-                      s.type === "warmup" ? { ...s, targetReps: undefined } : s,
-                    ),
-                  };
-                }
-                return next;
-              }),
-            }
-          : session,
+      sessions: updateSessionEntry(
+        state.sessions,
+        sessionId,
+        sessionExerciseId,
+        (entry) => {
+          let next: SessionExercise = { ...entry, ...patch };
+          if (patch.autoWarmups && !entry.autoWarmups) {
+            next = syncAutoWarmups(next, state.warmupScheme);
+          } else if (patch.autoWarmups === false && entry.autoWarmups) {
+            next = {
+              ...next,
+              sets: next.sets.map((s) =>
+                s.type === "warmup" ? { ...s, targetReps: undefined } : s,
+              ),
+            };
+          }
+          return next;
+        },
       ),
     })),
 
   setReadiness: (sessionId, readiness) =>
     set((state) => ({
-      sessions: state.sessions.map((session) =>
-        session.id === sessionId ? { ...session, readiness } : session,
-      ),
+      sessions: updateSession(state.sessions, sessionId, (session) => ({
+        ...session,
+        readiness,
+      })),
     })),
 
   finishSession: (sessionId) =>
     set((state) => ({
-      sessions: state.sessions.map((session) =>
-        session.id === sessionId
-          ? { ...session, endedAt: Date.now() }
-          : session,
-      ),
+      sessions: updateSession(state.sessions, sessionId, (session) => ({
+        ...session,
+        endedAt: Date.now(),
+      })),
       activeSessionId:
         state.activeSessionId === sessionId ? null : state.activeSessionId,
     })),
@@ -444,9 +427,10 @@ const createAppState: StateCreator<AppState> = (set, get) => ({
 
   renameTemplateWorkout: (id, name) =>
     set((state) => ({
-      templateWorkouts: state.templateWorkouts.map((w) =>
-        w.id === id ? { ...w, name: name.trim() || w.name } : w,
-      ),
+      templateWorkouts: updateTemplate(state.templateWorkouts, id, (w) => ({
+        ...w,
+        name: name.trim() || w.name,
+      })),
     })),
 
   deleteTemplateWorkout: (id) =>
@@ -456,113 +440,89 @@ const createAppState: StateCreator<AppState> = (set, get) => ({
 
   addExerciseToTemplate: (templateId, exerciseId) =>
     set((state) => ({
-      templateWorkouts: state.templateWorkouts.map((w) =>
-        w.id === templateId
-          ? {
-              ...w,
-              exercises: [
-                ...w.exercises,
-                {
-                  id: uid(),
-                  exerciseId,
-                  sets: [{ id: uid(), weight: 0, unit: state.unit, type: "working" }],
-                },
-              ],
-            }
-          : w,
+      templateWorkouts: updateTemplate(
+        state.templateWorkouts,
+        templateId,
+        (w) => ({
+          ...w,
+          exercises: [
+            ...w.exercises,
+            {
+              id: uid(),
+              exerciseId,
+              sets: [{ id: uid(), weight: 0, unit: state.unit, type: "working" }],
+            },
+          ],
+        }),
       ),
     })),
 
   removeExerciseFromTemplate: (templateId, templateExerciseId) =>
     set((state) => ({
-      templateWorkouts: state.templateWorkouts.map((w) =>
-        w.id === templateId
-          ? {
-              ...w,
-              exercises: w.exercises.filter((e) => e.id !== templateExerciseId),
-            }
-          : w,
+      templateWorkouts: updateTemplate(
+        state.templateWorkouts,
+        templateId,
+        (w) => ({
+          ...w,
+          exercises: w.exercises.filter((e) => e.id !== templateExerciseId),
+        }),
       ),
     })),
 
   addSetToTemplate: (templateId, templateExerciseId, type) =>
     set((state) => ({
-      templateWorkouts: state.templateWorkouts.map((w) =>
-        w.id === templateId
-          ? {
-              ...w,
-              exercises: w.exercises.map((entry) =>
-                entry.id === templateExerciseId
-                  ? {
-                      ...entry,
-                      sets: [
-                        ...entry.sets,
-                        {
-                          id: uid(),
-                          weight: 0,
-                          unit: state.unit,
-                          type: type ?? "working",
-                        },
-                      ],
-                    }
-                  : entry,
-              ),
-            }
-          : w,
+      templateWorkouts: updateTemplateEntry(
+        state.templateWorkouts,
+        templateId,
+        templateExerciseId,
+        (entry) => ({
+          ...entry,
+          sets: [
+            ...entry.sets,
+            {
+              id: uid(),
+              weight: 0,
+              unit: state.unit,
+              type: type ?? "working",
+            },
+          ],
+        }),
       ),
     })),
 
   updateTemplateSet: (templateId, templateExerciseId, setId, patch) =>
     set((state) => ({
-      templateWorkouts: state.templateWorkouts.map((w) =>
-        w.id === templateId
-          ? {
-              ...w,
-              exercises: w.exercises.map((entry) =>
-                entry.id === templateExerciseId
-                  ? {
-                      ...entry,
-                      sets: entry.sets.map((s) =>
-                        s.id === setId ? { ...s, ...patch } : s,
-                      ),
-                    }
-                  : entry,
-              ),
-            }
-          : w,
+      templateWorkouts: updateTemplateEntry(
+        state.templateWorkouts,
+        templateId,
+        templateExerciseId,
+        (entry) => ({
+          ...entry,
+          sets: entry.sets.map((s) => (s.id === setId ? { ...s, ...patch } : s)),
+        }),
       ),
     })),
 
   updateTemplateExercise: (templateId, templateExerciseId, patch) =>
     set((state) => ({
-      templateWorkouts: state.templateWorkouts.map((w) =>
-        w.id === templateId
-          ? {
-              ...w,
-              exercises: w.exercises.map((entry) =>
-                entry.id === templateExerciseId ? { ...entry, ...patch } : entry,
-              ),
-            }
-          : w,
+      templateWorkouts: updateTemplateEntry(
+        state.templateWorkouts,
+        templateId,
+        templateExerciseId,
+        (entry) => ({ ...entry, ...patch }),
       ),
     })),
 
   removeSetFromTemplate: (templateId, templateExerciseId, setId) =>
     set((state) => ({
-      templateWorkouts: state.templateWorkouts.map((w) =>
-        w.id === templateId
-          ? {
-              ...w,
-              exercises: w.exercises.map((entry) =>
-                entry.id === templateExerciseId
-                  ? {
-                      ...entry,
-                      sets: entry.sets.filter((s) => s.id !== setId),
-                    }
-                  : entry,
-              ),
-            }
-          : w,
+      templateWorkouts: updateTemplateEntry(
+        state.templateWorkouts,
+        templateId,
+        templateExerciseId,
+        (entry) => ({
+          ...entry,
+          sets: entry.sets.filter((s) => s.id !== setId),
+        }),
       ),
     })),
 
@@ -611,8 +571,19 @@ const createAppState: StateCreator<AppState> = (set, get) => ({
   },
 });
 
+const SAVE_DELAY_MS = 500;
+const deviceSaves = createDebouncedStorage(
+  createVersionedStorage(deviceStorage),
+  SAVE_DELAY_MS,
+);
+
+/** Write any save still waiting on the debounce; call when the app backgrounds. */
+export function flushPendingSaves() {
+  deviceSaves.flush();
+}
+
 export function createAppStore(
-  storage: PersistStorage<PersistedState> = createVersionedStorage(deviceStorage),
+  storage: PersistStorage<PersistedState> = deviceSaves,
 ) {
   return create<AppState>()(
     persist(createAppState, {
