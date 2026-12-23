@@ -7,6 +7,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFonts } from "expo-font";
 import { BG } from "@/constants";
 import { useAppStore } from "@/store";
+import { useFlushSavesOnBackground } from "@/use-flush-saves";
 import { getAccentPreset } from "@/theme";
 
 export default function RootLayout() {
@@ -14,6 +15,7 @@ export default function RootLayout() {
   // makes the static export inline the @font-face rule and server-render the
   // glyphs, so hydration starts from the same loaded state as the SSR HTML.
   useFonts(Ionicons.font);
+  useFlushSavesOnBackground();
   const accentId = useAppStore((s) => s.accentId);
   const accent = getAccentPreset(accentId);
   const roundedCorners = useAppStore((s) => s.roundedCorners);

@@ -394,7 +394,7 @@ describe("persistence", () => {
     const raw = storage.snapshot();
     expect(raw).not.toBeNull();
     const saved = JSON.parse(raw!);
-    expect(saved.version).toBe(1);
+    expect(saved.version).toBe(STORAGE_VERSION);
     expect(saved.state.exercises).toHaveLength(1);
     expect(saved.state.exercises[0]).toMatchObject({
       id: customExercise.id,
@@ -489,10 +489,10 @@ describe("persistence", () => {
     });
   });
 
-  it("migrates a version 0 snapshot that included seeded exercises and rewrites it as version 1", () => {
+  it("migrates a version 0 snapshot that included seeded exercises and rewrites it as the current version", () => {
     const storage = memoryStorage();
     const legacyCustomExercise: Exercise = {
-      id: "legacy-custom-exercise",
+      id: "0a1b2c3d-0001-4000-8000-000000000001",
       name: "Trap Bar Deadlift",
       muscleGroup: "legs",
       isCustom: true,
@@ -500,16 +500,16 @@ describe("persistence", () => {
       createdAt: 1_700_000_000_000,
     };
     const legacySession: Session = {
-      id: "legacy-session",
+      id: "0a1b2c3d-0002-4000-8000-000000000002",
       startedAt: 1_700_000_100_000,
       endedAt: 1_700_000_200_000,
       exercises: [
         {
-          id: "legacy-session-exercise",
+          id: "0a1b2c3d-0003-4000-8000-000000000003",
           exerciseId: legacyCustomExercise.id,
           sets: [
             {
-              id: "legacy-set",
+              id: "0a1b2c3d-0004-4000-8000-000000000004",
               weight: 225,
               unit: "lb",
               reps: 5,
@@ -533,9 +533,9 @@ describe("persistence", () => {
           roundedCorners: true,
           warmupScheme: [{ percent: 50, reps: "6-10" }],
           bodyweightEntries: [
-            { id: "legacy-bw", date: "2026-12-20", weight: 80, unit: "kg" },
+            { id: "0a1b2c3d-0005-4000-8000-000000000005", date: "2026-12-20", weight: 80, unit: "kg" },
           ],
-          folders: [{ id: "legacy-folder", name: "Legs", createdAt: 1 }],
+          folders: [{ id: "0a1b2c3d-0006-4000-8000-000000000006", name: "Legs", createdAt: 1 }],
           templateWorkouts: [],
         },
       }),
@@ -556,14 +556,14 @@ describe("persistence", () => {
     expect(state.roundedCorners).toBe(true);
     expect(state.warmupScheme).toEqual([{ percent: 50, reps: "6-10" }]);
     expect(state.bodyweightEntries).toEqual([
-      { id: "legacy-bw", date: "2026-12-20", weight: 80, unit: "kg" },
+      { id: "0a1b2c3d-0005-4000-8000-000000000005", date: "2026-12-20", weight: 80, unit: "kg" },
     ]);
     expect(state.folders).toEqual([
-      { id: "legacy-folder", name: "Legs", createdAt: 1 },
+      { id: "0a1b2c3d-0006-4000-8000-000000000006", name: "Legs", createdAt: 1 },
     ]);
 
     const rewritten = JSON.parse(storage.snapshot()!);
-    expect(rewritten.version).toBe(1);
+    expect(rewritten.version).toBe(STORAGE_VERSION);
     expect(rewritten.state.exercises).toHaveLength(1);
     expect(rewritten.state.exercises[0].id).toBe(legacyCustomExercise.id);
     expect(storage.snapshot()).not.toContain('"guide:');
@@ -581,7 +581,7 @@ describe("persistence", () => {
     expect(store.getState().unit).toBe("kg");
     expect(store.getState().accentId).toBe("sky");
     expect(store.getState().exercises).toHaveLength(GUIDE_EXERCISES.length);
-    expect(JSON.parse(storage.snapshot()!).version).toBe(1);
+    expect(JSON.parse(storage.snapshot()!).version).toBe(STORAGE_VERSION);
   });
 
   it("clears corrupt saved data and starts from defaults", () => {

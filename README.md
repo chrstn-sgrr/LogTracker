@@ -1,4 +1,55 @@
 # LogTracker
-Track your Training Logs
 
-A better and improved version of Overload Pro
+A workout logger built with Expo and React Native. It runs on iOS, Android and
+the web from one codebase.
+
+- Log workouts set by set, with auto warmups and a readiness check-in.
+- Plan routines as folders of days and start a workout from a day.
+- Browse a bundled library of 250 exercises and add your own.
+- Track bodyweight and see progress in volume and history.
+
+All data is saved on the device (AsyncStorage on iOS and Android, local storage
+on the web). There is no account or server yet.
+
+## Run it
+
+```bash
+npm install
+npm start          # Expo dev server; press i, a or w for iOS, Android or web
+npm run web        # web only
+```
+
+The app uses `expo-document-picker`, `expo-file-system` and `expo-sharing`,
+which Expo Go includes.
+
+## Check it
+
+```bash
+npm run lint
+npm run typecheck
+npm test           # vitest
+```
+
+CI runs the same three on every pull request and on pushes to `main`.
+
+## Export and import your data
+
+Settings, Your data:
+
+- **Export data** saves a versioned JSON backup (`logtracker-backup-YYYY-MM-DD.json`).
+  On the web it downloads; on iOS and Android it opens the share sheet.
+- **Import data** reads a backup, validates it, shows what it holds and asks
+  before replacing the data on the device. Backups from older app versions are
+  migrated on import. A backup from a newer version is refused.
+
+Record ids are UUIDs. Saved data from before that change is rewritten once, on
+first launch of the new version, with every link kept.
+
+## Layout
+
+- `src/app/` – Expo Router screens
+- `src/store.ts` – Zustand store; `src/persistence.ts` – sanitizing, migrations and debounced saves
+- `src/backup.ts` – export and import format
+- `src/domain.ts` – workout math (volume, warmups, recommendations)
+- `scripts/import-workout-guide.mjs` – regenerates the exercise library
+- `docs/` – design notes

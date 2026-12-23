@@ -2,11 +2,15 @@ import { useState } from "react";
 import { Linking, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Card, IconButton, Label, Muted, Segmented, Title } from "@/components/ui";
+import { backupFileName, parseBackup, serializeBackup } from "@/backup";
+import { pickBackupText, saveBackupFile } from "@/backup-files";
 import { chartPoints, convertWeight, formatWeight } from "@/domain";
+import { selectPersistedState } from "@/persistence";
 import { useAppStore } from "@/store";
 import { ACCENT_PRESETS, getAccentPreset } from "@/theme";
 import { MUSCLE_GROUPS } from "@/types";
 import type { Unit } from "@/types";
+import type { BackupParse } from "@/backup";
 
 const UNITS: Unit[] = ["lb", "kg"];
 const CORNERS = ["Sharp", "Rounded"] as const;
@@ -60,6 +64,118 @@ function BodyweightChart({ values }: { values: number[] }) {
         />
       ))}
     </View>
+  );
+}
+
+type ImportState =
+  | { kind: "idle" }
+  | { kind: "error"; message: string }
+  | { kind: "review"; parsed: Extract<BackupParse, { ok: true }> }
+  | { kind: "done" };
+
+function plural(count: number, word: string): string {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
+function DataCard() {
+  const replaceData = useAppStore((s) => s.replaceData);
+  const accentHex = getAccentPreset(useAppStore((s) => s.accentId)).hex;
+  const [importState, setImportState] = useState<ImportState>({ kind: "idle" });
+  const [exportError, setExportError] = useState<string | null>(null);
+
+  const handleExport = async () => {
+    setExportError(null);
+    try {
+      const now = new Date();
+      const snapshot = selectPersistedState(useAppStore.getState());
+      await saveBackupFile(backupFileName(now), serializeBackup(snapshot, now));
+    } catch {
+      setExportError("Could not export your data. Try again.");
+    }
+  };
+
+  const handleImport = async () => {
+    try {
+      const text = await pickBackupText();
+      if (text === null) return;
+      const parsed = parseBackup(text);
+      setImportState(
+        parsed.ok
+          ? { kind: "review", parsed }
+          : { kind: "error", message: parsed.error },
+      );
+    } catch {
+      setImportState({ kind: "error", message: "Could not read that file." });
+    }
+  };
+
+  const summary = importState.kind === "review" ? importState.parsed.summary : null;
+
+  return (
+    <Card>
+      <Title>Your data</Title>
+      <Muted className="mt-1">
+        Everything is saved on this device only. Export a backup file to keep a
+        copy, or import one to restore it.
+      </Muted>
+      <Pressable
+        onPress={handleExport}
+        accessibilityRole="button"
+        className="mt-3 flex-row items-center justify-between py-2 active:opacity-60"
+      >
+        <Text className="text-sm font-semibold text-zinc-100">Export data</Text>
+        <Ionicons name="share-outline" size={18} color={accentHex} />
+      </Pressable>
+      {exportError && <Text className="text-sm text-red-400">{exportError}</Text>}
+      <Pressable
+        onPress={handleImport}
+        accessibilityRole="button"
+        className="flex-row items-center justify-between py-2 active:opacity-60"
+      >
+        <Text className="text-sm font-semibold text-zinc-100">Import data</Text>
+        <Ionicons name="download-outline" size={18} color={accentHex} />
+      </Pressable>
+      {importState.kind === "error" && (
+        <Text className="mt-1 text-sm text-red-400">{importState.message}</Text>
+      )}
+      {importState.kind === "done" && (
+        <Text className="mt-1 text-sm text-accent">Imported. Local data replaced.</Text>
+      )}
+      {importState.kind === "review" && summary && (
+        <View className="mt-2 rounded-xl bg-inset p-3">
+          <Text className="text-sm font-semibold text-zinc-50">
+            This file holds {plural(summary.workouts, "finished workout")},{" "}
+            {plural(summary.routineDays, "routine day")} in{" "}
+            {plural(summary.folders, "folder")}, {plural(summary.customExercises, "custom exercise")} and{" "}
+            {plural(summary.bodyweightEntries, "weigh-in")}
+            {summary.inProgress ? ", plus a workout in progress" : ""}.
+          </Text>
+          <Muted className="mt-1">
+            Importing replaces all data on this device. Export first if you
+            want to keep it.
+          </Muted>
+          <View className="mt-3 flex-row gap-2">
+            <Pressable
+              onPress={() => setImportState({ kind: "idle" })}
+              accessibilityRole="button"
+              className="h-11 flex-1 items-center justify-center rounded-xl border border-line active:bg-zinc-800"
+            >
+              <Text className="text-sm font-semibold text-zinc-100">Cancel</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                replaceData(importState.parsed.state);
+                setImportState({ kind: "done" });
+              }}
+              accessibilityRole="button"
+              className="h-11 flex-1 items-center justify-center rounded-xl bg-accent active:opacity-80"
+            >
+              <Text className="text-sm font-bold text-zinc-950">Replace data</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
+    </Card>
   );
 }
 
@@ -266,14 +382,7 @@ export default function SettingsScreen() {
           )}
         </Card>
 
-        <View className="px-1">
-          <Label>Storage</Label>
-          <Muted className="mt-1">
-            Workouts, routines, custom exercises, bodyweight entries, and
-            settings are saved locally on this device and survive reloads. The
-            seeded exercise library ships with the app and is not stored.
-          </Muted>
-        </View>
+        <DataCard />
 
         <Card>
           <Title>Credits</Title>

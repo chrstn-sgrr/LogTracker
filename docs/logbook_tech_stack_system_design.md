@@ -91,7 +91,7 @@ The system must prioritize:
 | Forms and validation | React Hook Form and Zod | Not installed; current forms use local component state |
 | Secure storage | Expo SecureStore | Not installed; only relevant if authentication is added |
 | Component and end-to-end testing | React Native Testing Library, Maestro or Detox | Not configured |
-| CI/CD and mobile builds | GitHub Actions and Expo Application Services | Not configured |
+| CI/CD and mobile builds | GitHub Actions and Expo Application Services | GitHub Actions runs lint, typecheck and tests; EAS not configured |
 
 ---
 
@@ -159,7 +159,11 @@ src/
 │   ├── session-exercise-card.tsx  # Set rows, set types, previous performance
 │   └── ui.tsx                 # Cards, sheets, buttons, inputs, segmented controls
 ├── domain.ts                  # Pure workout and recommendation logic
-├── persistence.ts             # Versioned snapshot schema, migration, storage wrapper
+├── persistence.ts             # Versioned snapshot schema, migration, storage wrapper, debounced saves
+├── backup.ts                  # Export and import file format
+├── backup-files.ts            # Save and pick backup files (web download, native share sheet)
+├── store-updates.ts           # Helpers for nested session and routine updates
+├── use-flush-saves.ts         # Flushes pending saves when the app backgrounds
 ├── storage.ts                 # AsyncStorage device adapter
 ├── store.ts                   # Zustand store, actions, persistence wiring
 ├── types.ts                   # Data types and constants
@@ -167,8 +171,12 @@ src/
 ├── guide-exercises.ts         # Generated from @bryllim/workout-guide
 ├── theme.ts                   # Accent presets
 ├── constants.ts               # Base colors and text constants
-├── uid.ts                     # ID generator
+├── uid.ts                     # UUID v4 id generator
+├── test-support/              # Vitest stand-ins for native modules
 ├── domain.test.ts             # Domain unit tests
+├── persistence.test.ts        # Migration, sanitizer and debounce tests
+├── backup.test.ts             # Export and import tests
+├── uid.test.ts                # Id generator tests
 └── store.test.ts              # Store unit tests
 
 scripts/
@@ -308,9 +316,9 @@ State held in the store:
 
 Store actions cover creating and editing exercises, starting and finishing or discarding sessions, adding and updating sets and session exercises, storing readiness, logging bodyweight, and managing folders, templates, template exercises, and template sets.
 
-Persistence is wired into the store with Zustand's `persist` middleware. `src/persistence.ts` defines the storage key (`logtracker.state`), schema version 1, and the persisted snapshot: custom exercises plus sessions, active session id, settings, bodyweight entries, folders, and templates. Seeded exercises are omitted by `selectPersistedState` and rebuilt by `mergePersistedState` on hydration, so the 250-entry seed library is never written to storage and cannot duplicate on load.
+Persistence is wired into the store with Zustand's `persist` middleware. `src/persistence.ts` defines the storage key (`logtracker.state`), schema version 2 (record ids are UUIDs), and the persisted snapshot: custom exercises plus sessions, active session id, settings, bodyweight entries, folders, and templates. Seeded exercises are omitted by `selectPersistedState` and rebuilt by `mergePersistedState` on hydration, so the 250-entry seed library is never written to storage and cannot duplicate on load.
 
-`createVersionedStorage` wraps the device adapter from `src/storage.ts`. It validates the stored envelope: corrupt JSON or invalid shapes clear the bad key and fall back to defaults; snapshots older than the current version (including unversioned snapshots treated as version 0) run through `migratePersistedState` and are rewritten in the current format; snapshots from a newer schema version are ignored, and further writes are skipped so that newer data is left untouched. Persisted fields are sanitized on load, so a malformed field resets to its default while valid records in the same snapshot remain. The Settings screen explains that data is saved locally.
+`createVersionedStorage` wraps the device adapter from `src/storage.ts`. It validates the stored envelope: corrupt JSON or invalid shapes clear the bad key and fall back to defaults; snapshots older than the current version (including unversioned snapshots treated as version 0) run through `migratePersistedState` and are rewritten in the current format; snapshots from a newer schema version are ignored, and further writes are skipped so that newer data is left untouched, until the person explicitly confirms Replace data on an import, which lifts the guard and saves the imported snapshot. Persisted fields are sanitized on load, so a malformed field resets to its default while valid records in the same snapshot remain. The Settings screen explains that data is saved locally.
 
 ---
 
@@ -376,9 +384,12 @@ If cloud sync is added later:
 
 # 11. Testing Strategy
 
-The current automated test suite uses Vitest 5 and covers two files:
+The current automated test suite uses Vitest 5 and covers these files:
 
 - `src/domain.test.ts`: previous-performance lookup and brand separation, unit conversion and volume, rest options and formatting, chart point layout, set highlights, previous-set matching, warmup generation, readiness scoring and recommendations, exercise grouping, and weight formatting.
+- `src/persistence.test.ts`: version 2 id migration, malformed-record tolerance, and debounced saves.
+- `src/backup.test.ts`: export and import round trip, version 1 backup migration, and rejection of invalid files.
+- `src/uid.test.ts`: UUID formatting.
 - `src/store.test.ts`: building routines and templates, starting sessions from templates, warmup generation and sync, readiness and joint-pain storage, template snapshot behavior, accent presets, corner toggle, bodyweight logging rules, and versioned persistence (reload round-trip with seed-exercise exclusion, version 0 and unversioned migration, corrupt-data reset, malformed-field fallback, and newer-version handling).
 
 There are no component, screen, or end-to-end tests yet. Keep unit tests focused on pure domain logic and store transitions; add component or end-to-end coverage when a change needs behavior that unit tests cannot see.
@@ -411,7 +422,7 @@ npx expo export -p web # static web build in dist/
 
 - There is no backend, account, or environment variable requirement.
 - The web build is a static export. `vercel.json` rewrites each dynamic route (`/workout/:id`, `/session/:id`, `/exercise/:id`, `/folder/:id`, `/template/:id`) to its generated static shell so deep links hydrate the matching screen, and rewrites other unmatched paths to `/`. Local data persists across a refresh on the same origin.
-- CI, EAS build config, the iOS bundle identifier, and the Android package name are not configured yet.
+- EAS build config, the iOS bundle identifier, and the Android package name are not configured yet.
 - Original native folders are generated by Expo Continuous Native Generation and should not be edited by hand; configure native behavior in `app.json` and config plugins.
 
 ---
@@ -420,9 +431,9 @@ npx expo export -p web # static web build in dist/
 
 ## 13.1 Local Persistence
 
-Local persistence is built: a versioned JSON snapshot (schema version 1, key `logtracker.state`) is written through Zustand's `persist` middleware to AsyncStorage on each state change. It covers sessions, the active session id, routines (folders and day templates), custom exercises, bodyweight entries, and settings. The 250 seeded exercises are excluded from the saved state and rebuilt from the app bundle on hydration, so seed IDs stay stable without duplicating or storing seed records.
+Local persistence is built: a versioned JSON snapshot (schema version 2, key `logtracker.state`) is written through Zustand's `persist` middleware to AsyncStorage, debounced about 500 ms after the last state change and flushed when the app goes to the background or the page hides. It covers sessions, the active session id, routines (folders and day templates), custom exercises, bodyweight entries, and settings. The 250 seeded exercises are excluded from the saved state and rebuilt from the app bundle on hydration, so seed IDs stay stable without duplicating or storing seed records.
 
-The persistence layer lives in `src/persistence.ts` with the device adapter in `src/storage.ts`. It includes schema versioning, a migration entry point for older snapshots, validation and safe reset for corrupt or invalid fields, and a guard that ignores and does not overwrite snapshots from newer schema versions. Temporary UI state such as the rest countdown remains in screen components and is not persisted.
+The persistence layer lives in `src/persistence.ts` with the device adapter in `src/storage.ts`. It includes schema versioning, a migration entry point for older snapshots, validation and safe reset for corrupt or invalid fields, and a guard that ignores and does not overwrite snapshots from newer schema versions unless an explicit Replace data import lifts it. Temporary UI state such as the rest countdown remains in screen components and is not persisted.
 
 Expo SQLite remains a candidate later if records need relational queries, per-record updates, or cloud-sync operation logs. That change can keep the same store actions and data types.
 
@@ -477,7 +488,7 @@ The LLM should not directly control the workout. Premium intelligence must remai
 | Navigation | Expo Router with typed routes |
 | UI styling | NativeWind 4 and Tailwind CSS 3 with a custom UI kit |
 | Client state | Zustand 5 with `persist` middleware |
-| Local persistence | AsyncStorage 2.2 with a versioned JSON snapshot (schema version 1); seeded exercises excluded |
+| Local persistence | AsyncStorage 2.2 with a versioned JSON snapshot (schema version 2); seeded exercises excluded |
 | Backend and authentication | Not implemented; optional later |
 | Exercise library | Generated from `@bryllim/workout-guide` plus custom exercises |
 | Set types | Working, warmup, dropset, AMRAP, failure, backoff |
@@ -499,12 +510,11 @@ The following should be finalized as the app grows:
 - Whether to keep the custom bodyweight chart or adopt a charting library
 - Background sync limitations on Android and iOS, if sync is added
 - Conflict-resolution details for multi-device use, if sync is added
-- Data export format
 - Analytics and crash-reporting providers
 - Subscription platform for any future premium tier
 - Minimum supported Android and iOS versions
 - Whether full workout history is always stored locally or loaded on demand
-- CI, EAS build profiles, and Apple/Android app identifiers
+- EAS build profiles, and Apple/Android app identifiers
 - Component and end-to-end testing tooling
 
 ---

@@ -1,0 +1,239 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  STORAGE_VERSION,
+  createDebouncedStorage,
+  isUuid,
+  migratePersistedState,
+  sanitizePersistedState,
+} from "./persistence";
+import type { PersistedState } from "./persistence";
+import type { PersistStorage, StorageValue } from "zustand/middleware";
+
+const KEPT_UUID = "3f2b8c1e-9d4a-4e6b-8a1c-5d7e9f0a1b2c";
+
+/** A version 1 snapshot as the app saved it before UUID ids. */
+function versionOneSnapshot(): PersistedState {
+  return {
+    exercises: [
+      {
+        id: "lq3k9-abc123",
+        name: "Trap Bar Deadlift",
+        muscleGroup: "legs",
+        isCustom: true,
+        createdAt: 1,
+      },
+    ],
+    sessions: [
+      {
+        id: "session-old",
+        startedAt: 10,
+        endedAt: null,
+        exercises: [
+          {
+            id: "entry-old",
+            exerciseId: "lq3k9-abc123",
+            sets: [
+              { id: "set-old", weight: 225, unit: "lb", reps: 5, done: true },
+              { id: KEPT_UUID, weight: 135, unit: "lb", reps: 8, done: true },
+            ],
+          },
+          {
+            id: "entry-seed",
+            exerciseId: "guide:bench-press",
+            sets: [],
+          },
+        ],
+      },
+    ],
+    activeSessionId: "session-old",
+    unit: "lb",
+    accentId: "lime",
+    roundedCorners: false,
+    warmupScheme: [{ percent: 50, reps: "6-10" }],
+    bodyweightEntries: [{ id: "bw-old", date: "2026-12-20", weight: 80, unit: "kg" }],
+    folders: [{ id: "folder-old", name: "Upper / Lower", createdAt: 2 }],
+    templateWorkouts: [
+      {
+        id: "day-old",
+        name: "Upper A",
+        folderId: "folder-old",
+        createdAt: 3,
+        exercises: [
+          {
+            id: "tentry-old",
+            exerciseId: "lq3k9-abc123",
+            sets: [{ id: "tset-old", weight: 0, unit: "lb", type: "working" }],
+          },
+        ],
+      },
+    ],
+  };
+}
+
+describe("version 2 id migration", () => {
+  it("rewrites every non-UUID id and keeps every link", () => {
+    const migrated = migratePersistedState(versionOneSnapshot(), 1);
+
+    const custom = migrated.exercises[0];
+    const session = migrated.sessions[0];
+    const folder = migrated.folders[0];
+    const day = migrated.templateWorkouts[0];
+
+    const allIds = [
+      custom.id,
+      session.id,
+      ...session.exercises.flatMap((e) => [e.id, ...e.sets.map((s) => s.id)]),
+      folder.id,
+      day.id,
+      ...day.exercises.flatMap((e) => [e.id, ...e.sets.map((s) => s.id)]),
+      migrated.bodyweightEntries[0].id,
+    ];
+    expect(allIds.every(isUuid)).toBe(true);
+    expect(new Set(allIds).size).toBe(allIds.length);
+
+    expect(migrated.activeSessionId).toBe(session.id);
+    expect(session.exercises[0].exerciseId).toBe(custom.id);
+    expect(day.folderId).toBe(folder.id);
+    expect(day.exercises[0].exerciseId).toBe(custom.id);
+  });
+
+  it("leaves UUID ids and bundled exercise ids unchanged", () => {
+    const migrated = migratePersistedState(versionOneSnapshot(), 1);
+    const entries = migrated.sessions[0].exercises;
+
+    expect(entries[0].sets[1].id).toBe(KEPT_UUID);
+    expect(entries[1].exerciseId).toBe("guide:bench-press");
+  });
+
+  it("does not rewrite ids of a snapshot already at version 2", () => {
+    const migrated = migratePersistedState(versionOneSnapshot(), 2);
+    expect(migrated.sessions[0].id).toBe("session-old");
+  });
+
+  it("targets storage version 2", () => {
+    expect(STORAGE_VERSION).toBe(2);
+  });
+});
+
+describe("malformed saved records", () => {
+  it("drops only the bad set and bad exercise, not their workout", () => {
+    const state = {
+      sessions: [
+        {
+          id: "s1",
+          startedAt: 1,
+          endedAt: 2,
+          readiness: { sleep: "good" },
+          exercises: [
+            {
+              id: "e1",
+              exerciseId: "x",
+              notes: "kept",
+              sets: [
+                { id: "a", weight: 100, unit: "lb", reps: 5, done: true },
+                { id: "b", weight: "heavy", unit: "lb", reps: 5, done: true },
+                { id: "c", weight: 105, unit: "lb", reps: 4, done: false },
+              ],
+            },
+            { id: "e2", exerciseId: "y", sets: "oops" },
+            { id: "e3", exerciseId: "z", sets: [] },
+          ],
+        },
+        { id: "bad-session", startedAt: "yesterday", endedAt: null, exercises: [] },
+      ],
+    };
+
+    const result = sanitizePersistedState(state);
+
+    expect(result.sessions).toHaveLength(1);
+    const [session] = result.sessions;
+    expect(session.readiness).toEqual({ sleep: "good" });
+    expect(session.exercises.map((e) => e.id)).toEqual(["e1", "e3"]);
+    expect(session.exercises[0].notes).toBe("kept");
+    expect(session.exercises[0].sets.map((s) => s.id)).toEqual(["a", "c"]);
+  });
+
+  it("drops only the bad routine exercise and set", () => {
+    const result = sanitizePersistedState({
+      templateWorkouts: [
+        {
+          id: "d1",
+          name: "Upper A",
+          folderId: "f1",
+          createdAt: 1,
+          exercises: [
+            {
+              id: "t1",
+              exerciseId: "x",
+              sets: [
+                { id: "ok", weight: 0, unit: "lb" },
+                { id: "bad", weight: 0, unit: "stone" },
+              ],
+            },
+            { id: "t2", sets: [] },
+          ],
+        },
+      ],
+    });
+
+    expect(result.templateWorkouts).toHaveLength(1);
+    const [day] = result.templateWorkouts;
+    expect(day.exercises.map((e) => e.id)).toEqual(["t1"]);
+    expect(day.exercises[0].sets.map((s) => s.id)).toEqual(["ok"]);
+  });
+});
+
+describe("debounced saves", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  function recordingStorage() {
+    const writes: StorageValue<number>[] = [];
+    const inner: PersistStorage<number> = {
+      getItem: () => null,
+      setItem: (_name, value) => {
+        writes.push(value);
+      },
+      removeItem: () => undefined,
+    };
+    return { inner, writes };
+  }
+
+  it("writes once, with the latest snapshot, 500 ms after the last change", () => {
+    const { inner, writes } = recordingStorage();
+    const storage = createDebouncedStorage(inner, 500);
+
+    storage.setItem("k", { state: 1, version: 2 });
+    vi.advanceTimersByTime(300);
+    storage.setItem("k", { state: 2, version: 2 });
+    vi.advanceTimersByTime(300);
+    expect(writes).toEqual([]);
+    vi.advanceTimersByTime(200);
+
+    expect(writes).toEqual([{ state: 2, version: 2 }]);
+  });
+
+  it("flush writes the pending snapshot immediately and only once", () => {
+    const { inner, writes } = recordingStorage();
+    const storage = createDebouncedStorage(inner, 500);
+
+    storage.setItem("k", { state: 7, version: 2 });
+    storage.flush();
+    expect(writes).toEqual([{ state: 7, version: 2 }]);
+    vi.advanceTimersByTime(1000);
+    storage.flush();
+
+    expect(writes).toHaveLength(1);
+  });
+
+  it("does not resurrect a snapshot after its key is removed", () => {
+    const { inner, writes } = recordingStorage();
+    const storage = createDebouncedStorage(inner, 500);
+
+    storage.setItem("k", { state: 1, version: 2 });
+    storage.removeItem("k");
+    vi.advanceTimersByTime(1000);
+
+    expect(writes).toEqual([]);
+  });
+});

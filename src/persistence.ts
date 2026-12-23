@@ -4,6 +4,7 @@ import type { WarmupStep } from "./domain";
 import { createSeedExercises } from "./seed";
 import { DEFAULT_ACCENT_ID, getAccentPreset } from "./theme";
 import { MUSCLE_GROUPS } from "./types";
+import { uid } from "./uid";
 import type {
   BodyweightEntry,
   Exercise,
@@ -19,7 +20,7 @@ import type {
 } from "./types";
 
 export const STORAGE_KEY = "logtracker.state";
-export const STORAGE_VERSION = 1;
+export const STORAGE_VERSION = 2;
 
 /** Storage API shared by AsyncStorage on device and the in-memory test adapter. */
 export interface KeyValueStorage {
@@ -147,25 +148,37 @@ function isSetEntry(value: unknown): value is SetEntry {
   );
 }
 
-function isSessionExercise(value: unknown): value is SessionExercise {
-  if (!isRecord(value)) return false;
-  return (
-    typeof value.id === "string" &&
-    typeof value.exerciseId === "string" &&
-    Array.isArray(value.sets) &&
-    value.sets.every(isSetEntry)
-  );
+// Sessions, exercises and sets are filtered level by level so one malformed
+// set costs only itself, never the workout that holds it.
+function sanitizeSessionExercises(value: unknown): SessionExercise[] | null {
+  if (!Array.isArray(value)) return null;
+  const exercises: SessionExercise[] = [];
+  for (const item of value) {
+    if (!isRecord(item)) continue;
+    if (typeof item.id !== "string" || typeof item.exerciseId !== "string") {
+      continue;
+    }
+    if (!Array.isArray(item.sets)) continue;
+    exercises.push({
+      ...(item as unknown as SessionExercise),
+      sets: item.sets.filter(isSetEntry),
+    });
+  }
+  return exercises;
 }
 
-function isSession(value: unknown): value is Session {
-  if (!isRecord(value)) return false;
-  return (
-    typeof value.id === "string" &&
-    isFiniteNumber(value.startedAt) &&
-    (value.endedAt === null || isFiniteNumber(value.endedAt)) &&
-    Array.isArray(value.exercises) &&
-    value.exercises.every(isSessionExercise)
-  );
+function sanitizeSessions(value: unknown[]): Session[] {
+  const sessions: Session[] = [];
+  for (const item of value) {
+    if (!isRecord(item)) continue;
+    if (typeof item.id !== "string") continue;
+    if (!isFiniteNumber(item.startedAt)) continue;
+    if (item.endedAt !== null && !isFiniteNumber(item.endedAt)) continue;
+    const exercises = sanitizeSessionExercises(item.exercises);
+    if (!exercises) continue;
+    sessions.push({ ...(item as unknown as Session), exercises });
+  }
+  return sessions;
 }
 
 function isBodyweightEntry(value: unknown): value is BodyweightEntry {
@@ -196,26 +209,40 @@ function isTemplateSet(value: unknown): value is TemplateSet {
   );
 }
 
-function isTemplateExercise(value: unknown): value is TemplateExercise {
-  if (!isRecord(value)) return false;
-  return (
-    typeof value.id === "string" &&
-    typeof value.exerciseId === "string" &&
-    Array.isArray(value.sets) &&
-    value.sets.every(isTemplateSet)
-  );
+function sanitizeTemplateExercises(value: unknown): TemplateExercise[] | null {
+  if (!Array.isArray(value)) return null;
+  const exercises: TemplateExercise[] = [];
+  for (const item of value) {
+    if (!isRecord(item)) continue;
+    if (typeof item.id !== "string" || typeof item.exerciseId !== "string") {
+      continue;
+    }
+    if (!Array.isArray(item.sets)) continue;
+    exercises.push({
+      ...(item as unknown as TemplateExercise),
+      sets: item.sets.filter(isTemplateSet),
+    });
+  }
+  return exercises;
 }
 
-function isTemplateWorkout(value: unknown): value is TemplateWorkout {
-  if (!isRecord(value)) return false;
-  return (
-    typeof value.id === "string" &&
-    typeof value.name === "string" &&
-    typeof value.folderId === "string" &&
-    isFiniteNumber(value.createdAt) &&
-    Array.isArray(value.exercises) &&
-    value.exercises.every(isTemplateExercise)
-  );
+function sanitizeTemplateWorkouts(value: unknown[]): TemplateWorkout[] {
+  const workouts: TemplateWorkout[] = [];
+  for (const item of value) {
+    if (!isRecord(item)) continue;
+    if (
+      typeof item.id !== "string" ||
+      typeof item.name !== "string" ||
+      typeof item.folderId !== "string" ||
+      !isFiniteNumber(item.createdAt)
+    ) {
+      continue;
+    }
+    const exercises = sanitizeTemplateExercises(item.exercises);
+    if (!exercises) continue;
+    workouts.push({ ...(item as unknown as TemplateWorkout), exercises });
+  }
+  return workouts;
 }
 
 export function sanitizePersistedState(value: unknown): PersistedState {
@@ -223,7 +250,7 @@ export function sanitizePersistedState(value: unknown): PersistedState {
   if (!isRecord(value)) return defaults;
 
   const sessions = Array.isArray(value.sessions)
-    ? value.sessions.filter(isSession)
+    ? sanitizeSessions(value.sessions)
     : defaults.sessions;
   let activeSessionId =
     value.activeSessionId === null || typeof value.activeSessionId === "string"
@@ -259,7 +286,7 @@ export function sanitizePersistedState(value: unknown): PersistedState {
       ? value.folders.filter(isFolder)
       : defaults.folders,
     templateWorkouts: Array.isArray(value.templateWorkouts)
-      ? value.templateWorkouts.filter(isTemplateWorkout)
+      ? sanitizeTemplateWorkouts(value.templateWorkouts)
       : defaults.templateWorkouts,
   };
 }
@@ -291,24 +318,100 @@ export function mergePersistedState<T extends PersistedState>(
   };
 }
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function isUuid(value: string): boolean {
+  return UUID_PATTERN.test(value);
+}
+
+/**
+ * Version 2: rewrite every record id that is not a UUID. Ids other records
+ * point at (sessions, folders, custom exercises) go through a map so activeSessionId,
+ * folderId and exerciseId follow; seeded exercise ids are bundled constants
+ * and keep their value.
+ */
+function rewriteIdsToUuids(state: PersistedState): PersistedState {
+  const fresh = (id: string, map?: Map<string, string>): string => {
+    if (isUuid(id)) return id;
+    const known = map?.get(id);
+    if (known) return known;
+    const next = uid();
+    map?.set(id, next);
+    return next;
+  };
+  const sessionIds = new Map<string, string>();
+  const folderIds = new Map<string, string>();
+  const exerciseIds = new Map<string, string>();
+
+  const exercises = state.exercises.map((e) => ({
+    ...e,
+    id: fresh(e.id, exerciseIds),
+  }));
+  const sessions = state.sessions.map((session) => ({
+    ...session,
+    id: fresh(session.id, sessionIds),
+  }));
+  const folders = state.folders.map((f) => ({
+    ...f,
+    id: fresh(f.id, folderIds),
+  }));
+  const followExercise = (id: string) => exerciseIds.get(id) ?? id;
+
+  return {
+    ...state,
+    exercises,
+    sessions: sessions.map((session) => ({
+      ...session,
+      exercises: session.exercises.map((entry) => ({
+        ...entry,
+        id: fresh(entry.id),
+        exerciseId: followExercise(entry.exerciseId),
+        sets: entry.sets.map((set) => ({ ...set, id: fresh(set.id) })),
+      })),
+    })),
+    activeSessionId:
+      state.activeSessionId === null
+        ? null
+        : (sessionIds.get(state.activeSessionId) ?? state.activeSessionId),
+    folders,
+    templateWorkouts: state.templateWorkouts.map((workout) => ({
+      ...workout,
+      id: fresh(workout.id),
+      folderId: folderIds.get(workout.folderId) ?? workout.folderId,
+      exercises: workout.exercises.map((entry) => ({
+        ...entry,
+        id: fresh(entry.id),
+        exerciseId: followExercise(entry.exerciseId),
+        sets: entry.sets.map((set) => ({ ...set, id: fresh(set.id) })),
+      })),
+    })),
+    bodyweightEntries: state.bodyweightEntries.map((entry) => ({
+      ...entry,
+      id: fresh(entry.id),
+    })),
+  };
+}
+
 export function migratePersistedState(
   persistedState: unknown,
   fromVersion: number,
 ): PersistedState {
-  let migrated: unknown = persistedState;
-  if (fromVersion < 1) {
-    // Version 0 was an unversioned snapshot that could include the seeded
-    // exercise list; version 1 saves custom exercises only.
-    migrated = sanitizePersistedState(migrated);
-  }
-  return sanitizePersistedState(migrated);
+  let migrated = sanitizePersistedState(persistedState);
+  if (fromVersion < 2) migrated = rewriteIdsToUuids(migrated);
+  return migrated;
 }
 
 type MaybePromise<T> = T | Promise<T>;
 
+/** Storage that can lift its newer-version write guard for an explicit replace. */
+export interface GuardedStorage<S> extends PersistStorage<S> {
+  allowWrites?: () => void;
+}
+
 export function createVersionedStorage(
   adapter: KeyValueStorage,
-): PersistStorage<PersistedState> {
+): GuardedStorage<PersistedState> {
   // A newer app version wrote the stored snapshot; refusing every later write
   // keeps that data intact if the person downgrades and keeps logging.
   let blockWrites = false;
@@ -356,6 +459,11 @@ export function createVersionedStorage(
   };
 
   return {
+    // An explicit Replace data is the person's choice to discard what a newer
+    // app version wrote, so the imported snapshot must be saved.
+    allowWrites: () => {
+      blockWrites = false;
+    },
     getItem: (name) => {
       let raw: MaybePromise<string | null>;
       try {
@@ -392,5 +500,53 @@ export function createVersionedStorage(
         return undefined;
       }
     },
+  };
+}
+
+export interface DebouncedStorage<S> extends GuardedStorage<S> {
+  /** Write the pending snapshot now, e.g. when the app goes to the background. */
+  flush: () => void;
+}
+
+/**
+ * Holds only the latest snapshot and writes it once `delayMs` after the last
+ * change, so typing in a field does not rewrite the whole history on every
+ * keystroke. Snapshots are immutable, so serializing at write time is safe.
+ */
+export function createDebouncedStorage<S>(
+  inner: GuardedStorage<S>,
+  delayMs = 500,
+): DebouncedStorage<S> {
+  let pending: { name: string; value: StorageValue<S> } | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  const flush = () => {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    if (pending === null) return;
+    const { name, value } = pending;
+    pending = null;
+    void inner.setItem(name, value);
+  };
+
+  return {
+    getItem: (name) => inner.getItem(name),
+    setItem: (name, value) => {
+      pending = { name, value };
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(flush, delayMs);
+    },
+    removeItem: (name) => {
+      if (pending?.name === name) {
+        pending = null;
+        if (timer !== null) clearTimeout(timer);
+        timer = null;
+      }
+      return inner.removeItem(name);
+    },
+    allowWrites: () => inner.allowWrites?.(),
+    flush,
   };
 }
