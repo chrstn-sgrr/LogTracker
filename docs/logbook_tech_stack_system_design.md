@@ -159,7 +159,11 @@ src/
 │   ├── session-exercise-card.tsx  # Set rows, set types, previous performance
 │   └── ui.tsx                 # Cards, sheets, buttons, inputs, segmented controls
 ├── domain.ts                  # Pure workout and recommendation logic
-├── persistence.ts             # Versioned snapshot schema, migration, storage wrapper
+├── persistence.ts             # Versioned snapshot schema, migration, storage wrapper, debounced saves
+├── backup.ts                  # Export and import file format
+├── backup-files.ts            # Save and pick backup files (web download, native share sheet)
+├── store-updates.ts           # Helpers for nested session and routine updates
+├── use-flush-saves.ts         # Flushes pending saves when the app backgrounds
 ├── storage.ts                 # AsyncStorage device adapter
 ├── store.ts                   # Zustand store, actions, persistence wiring
 ├── types.ts                   # Data types and constants
@@ -167,8 +171,12 @@ src/
 ├── guide-exercises.ts         # Generated from @bryllim/workout-guide
 ├── theme.ts                   # Accent presets
 ├── constants.ts               # Base colors and text constants
-├── uid.ts                     # ID generator
+├── uid.ts                     # UUID v4 id generator
+├── test-support/              # Vitest stand-ins for native modules
 ├── domain.test.ts             # Domain unit tests
+├── persistence.test.ts        # Migration, sanitizer and debounce tests
+├── backup.test.ts             # Export and import tests
+├── uid.test.ts                # Id generator tests
 └── store.test.ts              # Store unit tests
 
 scripts/
@@ -376,7 +384,7 @@ If cloud sync is added later:
 
 # 11. Testing Strategy
 
-The current automated test suite uses Vitest 5 and covers two files:
+The current automated test suite uses Vitest 5 and covers these files:
 
 - `src/domain.test.ts`: previous-performance lookup and brand separation, unit conversion and volume, rest options and formatting, chart point layout, set highlights, previous-set matching, warmup generation, readiness scoring and recommendations, exercise grouping, and weight formatting.
 - `src/persistence.test.ts`: version 2 id migration, malformed-record tolerance, and debounced saves.
