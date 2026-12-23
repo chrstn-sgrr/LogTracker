@@ -7,6 +7,8 @@ import { formatSetLoad, setHighlights } from "@/domain";
 import { IconButton } from "@/components/ui";
 import { SET_TYPE_OPTIONS, TypeSheet } from "@/components/exercise-sheets";
 import { parseRepInput } from "@/components/exercise-targets";
+import { RecordBadges } from "@/components/record-badges";
+import type { RecordKind } from "@/progress";
 
 export type SetFieldPatch = Partial<
   Pick<SetEntry, "weight" | "unit" | "reps" | "done" | "type" | "jointPain">
@@ -215,6 +217,7 @@ export function LiveSetRow({
   number,
   prevSet,
   bodyweight = false,
+  records,
   onChange,
   onRemove,
 }: {
@@ -224,6 +227,8 @@ export function LiveSetRow({
   number: number | null;
   prevSet: SetEntry | null;
   bodyweight?: boolean;
+  /** Records this set beat. */
+  records?: RecordKind[];
   onChange: (patch: SetFieldPatch) => void;
   onRemove: () => void;
 }) {
@@ -284,6 +289,11 @@ export function LiveSetRow({
         />
         <IconButton icon="close" size="sm" dim label="Remove set" onPress={onRemove} />
       </View>
+      {records && records.length > 0 && (
+        <View className="mb-1 ml-9">
+          <RecordBadges kinds={records} />
+        </View>
+      )}
       {prevSet && (
         <Pressable
           onPress={() =>
@@ -349,17 +359,19 @@ export function FinishedSetRow({
   index,
   number,
   bodyweight = false,
+  records,
 }: {
   set: SetEntry;
   index: number;
   number: number | null;
   bodyweight?: boolean;
+  records?: RecordKind[];
 }) {
   const type: SetType = set.type ?? "working";
   const badge = setTypeBadge(type);
   return (
     <View className={`flex-row items-center justify-between py-3 ${rowBorder(index)}`}>
-      <View className="flex-row items-baseline gap-3">
+      <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-x-3 gap-y-1">
         <Text
           className={`w-8 text-sm font-bold tabular-nums ${
             badge ? setTypeColor(type) : "text-zinc-600"
@@ -374,6 +386,7 @@ export function FinishedSetRow({
         <Text className="text-base font-semibold tabular-nums text-zinc-100">
           {set.reps > 0 ? set.reps : (set.targetReps ?? set.reps)}
         </Text>
+        <RecordBadges kinds={records} />
       </View>
       <Text
         className={`text-[11px] font-bold uppercase tracking-[0.12em] ${
@@ -382,6 +395,64 @@ export function FinishedSetRow({
       >
         {set.done ? "Done" : "Skipped"}
       </Text>
+    </View>
+  );
+}
+
+/** A saved set being corrected: type, weight and reps are editable, nothing else. */
+export function EditableFinishedSetRow({
+  set,
+  index,
+  number,
+  records,
+  bodyweight = false,
+  onChange,
+}: {
+  set: SetEntry;
+  index: number;
+  number: number | null;
+  records?: RecordKind[];
+  bodyweight?: boolean;
+  onChange: (patch: Partial<Pick<SetEntry, "weight" | "unit" | "reps" | "type">>) => void;
+}) {
+  return (
+    <View className={`py-2 ${rowBorder(index)}`}>
+      <View className="flex-row items-center gap-1">
+        <SetTypeButton
+          type={set.type ?? "working"}
+          number={number}
+          onChange={(type) => onChange({ type })}
+        />
+        <WeightField
+          weight={set.weight}
+          unit={set.unit}
+          bodyweight={bodyweight}
+          onChange={(weight, unit) => onChange({ weight, unit })}
+        />
+        <TextInput
+          className="h-12 min-w-0 flex-1 rounded-xl border border-line bg-inset px-2.5 text-base text-zinc-50 tabular-nums"
+          value={set.reps > 0 ? String(set.reps) : ""}
+          onChangeText={(text) => onChange({ reps: parseRepInput(text) })}
+          placeholder={set.targetReps ?? "reps"}
+          placeholderTextColor="#52525b"
+          keyboardType="number-pad"
+          inputMode="numeric"
+          returnKeyType="done"
+          accessibilityLabel="Reps"
+        />
+        <Text
+          className={`w-16 text-right text-[11px] font-bold uppercase tracking-[0.12em] ${
+            set.done ? "text-accent" : "text-zinc-600"
+          }`}
+        >
+          {set.done ? "Done" : "Skipped"}
+        </Text>
+      </View>
+      {records && records.length > 0 && (
+        <View className="ml-9 mt-1">
+          <RecordBadges kinds={records} />
+        </View>
+      )}
     </View>
   );
 }

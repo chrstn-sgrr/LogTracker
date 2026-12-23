@@ -1,20 +1,36 @@
-import { Text, View } from "react-native";
-import type { Exercise, SessionExercise } from "@/types";
+import { Text, TextInput, View } from "react-native";
+import type { RecordKind } from "@/progress";
+import type { Exercise, SessionExercise, SetEntry } from "@/types";
 import { formatSetLoad, isBodyweightExercise, workingSetNumbers } from "@/domain";
 import { ExerciseCardHeader } from "@/components/exercise-card-header";
 import { rangeLabel } from "@/components/exercise-targets";
-import { FinishedSetRow } from "@/components/set-row";
+import { EditableFinishedSetRow, FinishedSetRow } from "@/components/set-row";
 import { Label, Muted } from "@/components/ui";
 
-/** One exercise of a finished workout, read only, with last time's sets for comparison. */
+export type FinishedSetPatch = Partial<
+  Pick<SetEntry, "weight" | "unit" | "reps" | "type">
+>;
+
+/**
+ * One exercise of a finished workout with last time's sets for comparison;
+ * read only until `editing`, which turns on set and notes fields.
+ */
 export function FinishedExerciseCard({
   entry,
   exercise,
   prevPerformance,
+  recordBadges,
+  editing = false,
+  onChangeSet,
+  onChangeNotes,
 }: {
   entry: SessionExercise;
   exercise: Exercise | undefined;
   prevPerformance: SessionExercise | null;
+  recordBadges?: Map<string, RecordKind[]>;
+  editing?: boolean;
+  onChangeSet?: (setId: string, patch: FinishedSetPatch) => void;
+  onChangeNotes?: (notes: string) => void;
 }) {
   const bodyweight = isBodyweightExercise(exercise);
   const setNumbers = workingSetNumbers(entry.sets);
@@ -43,19 +59,46 @@ export function FinishedExerciseCard({
       )}
 
       <View className="mt-3">
-        {entry.sets.map((set, i) => (
-          <FinishedSetRow
-            key={set.id}
-            set={set}
-            index={i}
-            number={setNumbers[i]}
-            bodyweight={bodyweight}
-          />
-        ))}
+        {entry.sets.map((set, i) =>
+          editing ? (
+            <EditableFinishedSetRow
+              key={set.id}
+              set={set}
+              index={i}
+              number={setNumbers[i]}
+              records={recordBadges?.get(set.id)}
+              bodyweight={bodyweight}
+              onChange={(patch) => onChangeSet?.(set.id, patch)}
+            />
+          ) : (
+            <FinishedSetRow
+              key={set.id}
+              set={set}
+              index={i}
+              number={setNumbers[i]}
+              records={recordBadges?.get(set.id)}
+              bodyweight={bodyweight}
+            />
+          ),
+        )}
         {entry.sets.length === 0 && <Muted>No sets logged.</Muted>}
       </View>
 
-      {(entry.notes ?? "").trim() !== "" && (
+      {editing && (
+        <View className="mt-3">
+          <Label>Notes</Label>
+          <TextInput
+            className="mt-1.5 min-h-16 rounded-xl border border-line bg-inset px-3 py-2 text-base text-zinc-50"
+            value={entry.notes ?? ""}
+            onChangeText={(text) => onChangeNotes?.(text)}
+            placeholder="Notes for this exercise"
+            placeholderTextColor="#52525b"
+            multiline
+            textAlignVertical="top"
+          />
+        </View>
+      )}
+      {!editing && (entry.notes ?? "").trim() !== "" && (
         <View className="mt-3">
           <Label>Notes</Label>
           <Text className="mt-1 text-sm text-zinc-300">{entry.notes}</Text>

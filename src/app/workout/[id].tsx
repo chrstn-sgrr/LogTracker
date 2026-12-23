@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useKeepAwake } from "expo-keep-awake";
 import { router, useLocalSearchParams } from "expo-router";
 import { ScrollView, Text, View } from "react-native";
@@ -29,6 +29,7 @@ import {
 } from "@/domain";
 import type { RecommendationAction } from "@/domain";
 import { setDoneHaptic } from "@/rest-alerts";
+import { sessionRecordBadges } from "@/progress";
 import { useAppStore, useStoreHydrated } from "@/store";
 import type { SessionExercise } from "@/types";
 
@@ -71,6 +72,11 @@ export default function WorkoutScreen() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session?.endedAt]);
+
+  const recordBadges = useMemo(
+    () => (session ? sessionRecordBadges(session, sessions) : new Map()),
+    [session, sessions],
+  );
 
   if (!hydrated) return <LoadingState />;
   if (!session) {
@@ -251,6 +257,7 @@ export default function WorkoutScreen() {
               onRemoveExercise={() =>
                 removeExerciseFromSession(session.id, entry.id)
               }
+              recordBadges={recordBadges}
             />
           ),
         )}
@@ -294,6 +301,8 @@ export default function WorkoutScreen() {
           session={session}
           unit={unit}
           now={finishedAt}
+          exercises={exercises}
+          recordBadges={recordBadges}
           onSave={() => {
             setFinishedAt(null);
             finishSession(session.id);
