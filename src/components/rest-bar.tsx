@@ -8,10 +8,11 @@ import {
 } from "@/domain";
 import { useAppStore } from "@/store";
 
-/** Space the screen's scroll content must leave so the bar never covers the last button. */
-export const REST_BAR_CLEARANCE = 96;
-
-/** Rest countdown pinned above the bottom edge; the end time lives in the store. */
+/**
+ * Rest countdown pinned above the bottom edge; the end time lives in the store.
+ * It sits in the screen's flow under the scroll area, so it shrinks the
+ * scrolling viewport instead of covering the last button or the scrollbar.
+ */
 export function RestBar({ endsAt }: { endsAt: number }) {
   const insets = useSafeAreaInsets();
   const adjustRest = useAppStore((s) => s.adjustRest);
@@ -25,8 +26,8 @@ export function RestBar({ endsAt }: { endsAt: number }) {
 
   return (
     <View
-      style={{ bottom: Math.max(insets.bottom, 12) }}
-      className="absolute inset-x-3 flex-row items-center gap-2 rounded-2xl border border-accent/40 bg-zinc-900 p-2 pl-4"
+      style={{ marginBottom: Math.max(insets.bottom, 12) }}
+      className="mx-3 flex-row items-center gap-2 rounded-2xl border border-accent/40 bg-zinc-900 p-2 pl-4"
     >
       <View className="flex-1">
         <Text className="text-xs font-semibold uppercase tracking-wider text-zinc-400">

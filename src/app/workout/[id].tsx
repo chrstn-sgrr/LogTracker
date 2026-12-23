@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useKeepAwake } from "expo-keep-awake";
 import { router, useLocalSearchParams } from "expo-router";
 import { ScrollView, Text, View } from "react-native";
-import { REST_BAR_CLEARANCE, RestBar } from "@/components/rest-bar";
+import { RestBar } from "@/components/rest-bar";
 import { LiveExerciseCard } from "@/components/live-exercise-card";
 import { FinishSummarySheet } from "@/components/finish-summary-sheet";
 import { ReadinessSheet } from "@/components/readiness-sheet";
@@ -153,12 +153,7 @@ export default function WorkoutScreen() {
 
   return (
     <View className="flex-1 bg-zinc-950">
-      <ScrollView
-        contentContainerClassName="gap-4 p-4"
-        contentContainerStyle={
-          restEndsAt !== null ? { paddingBottom: REST_BAR_CLEARANCE } : undefined
-        }
-      >
+      <ScrollView contentContainerClassName="gap-4 p-4">
         <View>
           <Text className="text-2xl font-bold text-zinc-50" numberOfLines={1}>
             {session.dayName ?? "Workout"}
