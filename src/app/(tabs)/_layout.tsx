@@ -23,6 +23,7 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: "Log",
+          headerShown: false,
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="barbell-outline" size={size} color={color} />
           ),

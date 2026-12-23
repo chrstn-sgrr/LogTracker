@@ -59,8 +59,8 @@ function BodyweightChart({ values }: { values: number[] }) {
       {points.map((point, i) => (
         <View
           key={`point-${i}`}
-          className="absolute h-2.5 w-2.5 rounded-full bg-accent"
-          style={{ left: point.x - 5, top: point.y - 5 }}
+          className="absolute h-2.5 w-2.5 bg-accent"
+          style={{ left: point.x - 5, top: point.y - 5, borderRadius: 9999 }}
         />
       ))}
     </View>

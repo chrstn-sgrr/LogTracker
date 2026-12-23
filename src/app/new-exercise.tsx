@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { router } from "expo-router";
-import { Pressable, ScrollView, Text, View } from "react-native";
-import { Button, Input, Label, Muted, Segmented } from "@/components/ui";
+import { ScrollView, View } from "react-native";
+import { Button, Chip, Input, Label, Muted, Segmented } from "@/components/ui";
 import { useAppStore } from "@/store";
 import { MUSCLE_GROUPS } from "@/types";
 import type { MuscleGroup } from "@/types";
@@ -34,23 +34,12 @@ export default function NewExerciseScreen() {
             {MUSCLE_GROUPS.map((group) => {
               const selected = group === muscleGroup;
               return (
-                <Pressable
+                <Chip
                   key={group}
+                  label={group}
+                  selected={selected}
                   onPress={() => setMuscleGroup(group)}
-                  className={`rounded-full px-4 py-2.5 active:bg-zinc-800 ${
-                    selected
-                      ? "bg-accent"
-                      : "border border-line bg-inset"
-                  }`}
-                >
-                  <Text
-                    className={`text-sm font-semibold capitalize ${
-                      selected ? "text-zinc-950" : "text-zinc-300"
-                    }`}
-                  >
-                    {group}
-                  </Text>
-                </Pressable>
+                />
               );
             })}
           </View>

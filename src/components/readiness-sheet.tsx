@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
-import { Button, Label, Muted, Segmented, Sheet } from "@/components/ui";
+import { ScrollView, View } from "react-native";
+import { Button, Chip, Label, Muted, Segmented, Sheet } from "@/components/ui";
 import { MUSCLE_GROUPS } from "@/types";
 import type { ReadinessCheckIn } from "@/types";
 
@@ -64,8 +64,12 @@ export function ReadinessSheet({
                 {MUSCLE_GROUPS.map((group) => {
                   const selected = draft.soreMuscles.includes(group);
                   return (
-                    <Pressable
+                    <Chip
                       key={group}
+                      label={group}
+                      size="sm"
+                      multi
+                      selected={selected}
                       onPress={() =>
                         update({
                           soreMuscles: selected
@@ -73,18 +77,7 @@ export function ReadinessSheet({
                             : [...draft.soreMuscles, group],
                         })
                       }
-                      className={`rounded-full px-3 py-2 active:bg-zinc-800 ${
-                        selected ? "bg-accent" : "border border-line bg-inset"
-                      }`}
-                    >
-                      <Text
-                        className={`text-xs font-semibold capitalize ${
-                          selected ? "text-zinc-950" : "text-zinc-300"
-                        }`}
-                      >
-                        {group}
-                      </Text>
-                    </Pressable>
+                    />
                   );
                 })}
               </View>

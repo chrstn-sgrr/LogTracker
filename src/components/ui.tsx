@@ -102,6 +102,9 @@ export function Button({
     <Pressable
       onPress={onPress}
       disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ disabled: !!disabled }}
       style={({ pressed }) =>
         pressed && !disabled ? { transform: [{ scale: 0.98 }] } : undefined
       }
@@ -304,6 +307,7 @@ export function Segmented<T extends string>({
 }) {
   return (
     <View
+      accessibilityRole="radiogroup"
       className={`flex-row rounded-xl border border-line bg-inset p-1 ${className ?? ""}`}
     >
       {options.map((option) => {
@@ -312,6 +316,9 @@ export function Segmented<T extends string>({
           <Pressable
             key={option}
             onPress={() => onChange(option)}
+            accessibilityRole="radio"
+            accessibilityLabel={option}
+            accessibilityState={{ selected, checked: selected }}
             className={`flex-1 items-center justify-center rounded-lg py-2 active:bg-zinc-800 ${
               selected ? "bg-zinc-700" : ""
             }`}
@@ -339,5 +346,114 @@ export function LoadingState() {
     <View className="flex-1 items-center justify-center bg-zinc-950">
       <Muted>Loading…</Muted>
     </View>
+  );
+}
+
+/** Pill toggle for a choice among a few options, e.g. a muscle group. */
+export function Chip({
+  label,
+  selected,
+  onPress,
+  size = "md",
+  multi = false,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  size?: "md" | "sm";
+  /** True when several chips can be on at once; reads as a checkbox, not a radio. */
+  multi?: boolean;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole={multi ? "checkbox" : "radio"}
+      accessibilityLabel={label}
+      accessibilityState={{ selected, checked: selected }}
+      className={`rounded-full active:bg-zinc-800 ${
+        size === "sm" ? "px-3 py-2" : "px-4 py-2.5"
+      } ${selected ? "bg-accent" : "border border-line bg-inset"}`}
+    >
+      <Text
+        className={`font-semibold capitalize ${
+          size === "sm" ? "text-xs" : "text-sm"
+        } ${selected ? "text-zinc-950" : "text-zinc-300"}`}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/**
+ * Dialog that asks for one name. The draft lives here, so backing out writes
+ * nothing; onConfirm receives the trimmed, non-empty name.
+ */
+export function NameDialog(props: {
+  visible: boolean;
+  title: string;
+  placeholder?: string;
+  initialValue?: string;
+  confirmLabel?: string;
+  onCancel: () => void;
+  onConfirm: (name: string) => void;
+}) {
+  // Mounted only while open, so every opening starts from initialValue.
+  return props.visible ? <NameDialogForm {...props} /> : null;
+}
+
+function NameDialogForm({
+  title,
+  placeholder,
+  initialValue = "",
+  confirmLabel = "Save",
+  onCancel,
+  onConfirm,
+}: {
+  title: string;
+  placeholder?: string;
+  initialValue?: string;
+  confirmLabel?: string;
+  onCancel: () => void;
+  onConfirm: (name: string) => void;
+}) {
+  const [value, setValue] = useState(initialValue);
+
+  const trimmed = value.trim();
+  const submit = () => {
+    if (trimmed) onConfirm(trimmed);
+  };
+
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
+      <View className="flex-1 items-center justify-center p-4">
+        <Pressable className="absolute inset-0 bg-black/70" onPress={onCancel} />
+        <View className="w-full max-w-sm rounded-2xl border border-line bg-surface p-5">
+          <Title>{title}</Title>
+          <Input
+            className="mt-3"
+            value={value}
+            onChangeText={setValue}
+            placeholder={placeholder}
+            autoFocus
+            onSubmitEditing={submit}
+          />
+          <View className="mt-4 flex-row gap-2">
+            <Button
+              title="Cancel"
+              variant="secondary"
+              className="flex-1 self-stretch"
+              onPress={onCancel}
+            />
+            <Button
+              title={confirmLabel}
+              className="flex-1 self-stretch"
+              disabled={trimmed.length === 0}
+              onPress={submit}
+            />
+          </View>
+        </View>
+      </View>
+    </Modal>
   );
 }

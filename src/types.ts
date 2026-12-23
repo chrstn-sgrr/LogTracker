@@ -59,6 +59,8 @@ export interface SetEntry {
 export interface SessionExercise {
   id: string;
   exerciseId: string;
+  /** Name kept when a custom exercise is deleted, so history still reads it. */
+  exerciseName?: string;
   /** e.g. "Life Fitness" - same exercise + brand progresses separately. */
   machineBrand?: string;
   notes?: string;

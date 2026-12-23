@@ -171,7 +171,45 @@ export function convertWeight(weight: number, from: Unit, to: Unit): number {
 export function formatWeight(weight: number, unit: Unit): string {
   const rounded = Math.round(weight * 10) / 10;
   const display = rounded % 1 === 0 ? String(rounded) : rounded.toFixed(1);
-  return `${display} ${unit}`;
+  const [whole, fraction] = display.split(".");
+  // Manual grouping: Intl output varies by device locale and by Hermes build.
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `${fraction ? `${grouped}.${fraction}` : grouped} ${unit}`;
+}
+
+/** Number of workouts that logged this exercise, for the delete warning. */
+export function countSessionsUsing(
+  sessions: Session[],
+  exerciseId: string,
+): number {
+  return sessions.filter((s) =>
+    s.exercises.some((e) => e.exerciseId === exerciseId),
+  ).length;
+}
+
+/** When the routine day was last finished, or null if it never was. */
+export function lastDoneAt(
+  sessions: Session[],
+  templateId: string,
+): number | null {
+  let latest: number | null = null;
+  for (const s of sessions) {
+    if (s.templateId !== templateId || s.endedAt === null) continue;
+    if (latest === null || s.endedAt > latest) latest = s.endedAt;
+  }
+  return latest;
+}
+
+/** Short relative day label for a routine day's last-done line. */
+export function formatDaysAgo(timestamp: number, now: number = Date.now()): string {
+  const startOfDay = (t: number) => {
+    const d = new Date(t);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  };
+  const days = Math.round((startOfDay(now) - startOfDay(timestamp)) / 86_400_000);
+  if (days <= 0) return "today";
+  if (days === 1) return "yesterday";
+  return `${days} days ago`;
 }
 
 export const DEFAULT_REST_SECONDS = 90;
@@ -409,6 +447,11 @@ export interface ExerciseGroup {
 const EQUIPMENT_PRIORITY = ["Dumbbell", "Machine", "Bodyweight"];
 
 /** Exercises grouped by muscle group, then equipment, names sorted. */
+/** Equipment label shown for an exercise; custom ones fall back to their machine flag. */
+export function exerciseEquipment(exercise: Exercise): string {
+  return exercise.equipment ?? (exercise.isMachine ? "Machine" : "Free weight");
+}
+
 export function groupExercises(
   exercises: Exercise[],
   query: string,
@@ -421,8 +464,7 @@ export function groupExercises(
     const byEquipment = new Map<string, Exercise[]>();
     for (const exercise of filtered) {
       if (exercise.muscleGroup !== muscleGroup) continue;
-      const equipment =
-        exercise.equipment ?? (exercise.isMachine ? "Machine" : "Free weight");
+      const equipment = exerciseEquipment(exercise);
       byEquipment.set(equipment, [
         ...(byEquipment.get(equipment) ?? []),
         exercise,

@@ -787,3 +787,146 @@ describe("guide exercises", () => {
     expect(strayBack).toEqual([]);
   });
 });
+
+describe("custom exercises", () => {
+  // LOGT polish "custom-edit": rename, regroup and delete from the exercise page.
+  beforeEach(() => {
+    useAppStore.setState({
+      exercises: createSeedExercises(),
+      sessions: [],
+      activeSessionId: null,
+      folders: [],
+      templateWorkouts: [],
+    });
+  });
+
+  const addCustom = (name: string) => {
+    useAppStore.getState().addCustomExercise(name, "back");
+    return useAppStore.getState().exercises.find((e) => e.name === name)!;
+  };
+
+  it("renames and regroups a custom exercise", () => {
+    const custom = addCustom("Smith RDL");
+    useAppStore
+      .getState()
+      .updateCustomExercise(custom.id, { name: "  Smith Machine RDL ", muscleGroup: "legs" });
+    const updated = useAppStore.getState().exercises.find((e) => e.id === custom.id)!;
+    expect(updated).toMatchObject({ name: "Smith Machine RDL", muscleGroup: "legs", isCustom: true });
+  });
+
+  it("ignores a blank name and leaves built-in exercises alone", () => {
+    const custom = addCustom("Cable Y Raise");
+    const builtIn = useAppStore.getState().exercises.find((e) => !e.isCustom)!;
+    const store = useAppStore.getState();
+    store.updateCustomExercise(custom.id, { name: "   " });
+    store.updateCustomExercise(builtIn.id, { name: "Renamed", muscleGroup: "arms" });
+    store.deleteCustomExercise(builtIn.id);
+    const state = useAppStore.getState();
+    expect(state.exercises.find((e) => e.id === custom.id)!.name).toBe("Cable Y Raise");
+    expect(state.exercises.find((e) => e.id === builtIn.id)).toEqual(builtIn);
+  });
+
+  it("keeps the name in history and drops the exercise from routine days on delete", () => {
+    const custom = addCustom("Landmine Row");
+    const store = useAppStore.getState();
+    const folderId = store.addFolder("Pull");
+    const dayId = store.addTemplateWorkout(folderId, "Pull A");
+    store.addExerciseToTemplate(dayId, custom.id);
+    const sessionId = store.startSession();
+    store.addExerciseToSession(sessionId, custom.id);
+    store.finishSession(sessionId);
+
+    useAppStore.getState().deleteCustomExercise(custom.id);
+
+    const state = useAppStore.getState();
+    expect(state.exercises.some((e) => e.id === custom.id)).toBe(false);
+    expect(state.templateWorkouts[0].exercises).toEqual([]);
+    expect(state.sessions[0].exercises).toHaveLength(1);
+    expect(state.sessions[0].exercises[0]).toMatchObject({
+      exerciseId: custom.id,
+      exerciseName: "Landmine Row",
+    });
+  });
+
+  it("keeps a saved exercise name through a reload", () => {
+    const storage = memoryStorage();
+    const first = createAppStore(createVersionedStorage(storage));
+    first.getState().addCustomExercise("Landmine Row", "back");
+    const id = first.getState().exercises.find((e) => e.isCustom)!.id;
+    const sessionId = first.getState().startSession();
+    first.getState().addExerciseToSession(sessionId, id);
+    first.getState().finishSession(sessionId);
+    first.getState().deleteCustomExercise(id);
+
+    const reloaded = createAppStore(createVersionedStorage(storage));
+    expect(reloaded.getState().sessions[0].exercises[0].exerciseName).toBe("Landmine Row");
+  });
+});
+
+describe("routine days", () => {
+  // LOGT polish "routine-page": reorder and duplicate days, remember the source day.
+  beforeEach(() => {
+    useAppStore.setState({
+      sessions: [],
+      activeSessionId: null,
+      folders: [],
+      templateWorkouts: [],
+    });
+  });
+
+  const setup = () => {
+    const store = useAppStore.getState();
+    const folderId = store.addFolder("Split");
+    const otherFolder = store.addFolder("Other");
+    const a = store.addTemplateWorkout(folderId, "A");
+    const other = store.addTemplateWorkout(otherFolder, "Other day");
+    const b = store.addTemplateWorkout(folderId, "B");
+    const c = store.addTemplateWorkout(folderId, "C");
+    return { folderId, a, b, c, other };
+  };
+  const names = (folderId: string) =>
+    useAppStore
+      .getState()
+      .templateWorkouts.filter((w) => w.folderId === folderId)
+      .map((w) => w.name);
+
+  it("moves a day among its own routine's days, not past other routines' days", () => {
+    const { folderId, a, b, c, other } = setup();
+    useAppStore.getState().moveTemplateWorkout(b, -1);
+    expect(names(folderId)).toEqual(["B", "A", "C"]);
+    useAppStore.getState().moveTemplateWorkout(a, 1);
+    expect(names(folderId)).toEqual(["B", "C", "A"]);
+    useAppStore.getState().moveTemplateWorkout(b, -1);
+    useAppStore.getState().moveTemplateWorkout(a, 1);
+    expect(names(folderId)).toEqual(["B", "C", "A"]);
+    expect(
+      useAppStore.getState().templateWorkouts.find((w) => w.id === other)!.name,
+    ).toBe("Other day");
+    expect(c).toBeTruthy();
+  });
+
+  it("duplicates a day with fresh ids right after the original", () => {
+    const { folderId, a } = setup();
+    const store = useAppStore.getState();
+    store.addExerciseToTemplate(a, "ex-1");
+    const copyId = useAppStore.getState().duplicateTemplateWorkout(a)!;
+    const days = useAppStore.getState().templateWorkouts;
+    const original = days.find((w) => w.id === a)!;
+    const copy = days.find((w) => w.id === copyId)!;
+    expect(names(folderId)).toEqual(["A", "A copy", "B", "C"]);
+    expect(copy.exercises).toHaveLength(1);
+    expect(copy.exercises[0].exerciseId).toBe("ex-1");
+    expect(copy.exercises[0].id).not.toBe(original.exercises[0].id);
+    expect(copy.exercises[0].sets[0].id).not.toBe(original.exercises[0].sets[0].id);
+    expect(useAppStore.getState().duplicateTemplateWorkout("missing")).toBeNull();
+  });
+
+  it("links a workout to the day it started from", () => {
+    const { a } = setup();
+    const sessionId = useAppStore.getState().startSessionFromTemplate(a);
+    expect(
+      useAppStore.getState().sessions.find((s) => s.id === sessionId)!.templateId,
+    ).toBe(a);
+  });
+});
+

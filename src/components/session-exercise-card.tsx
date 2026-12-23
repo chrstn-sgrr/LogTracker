@@ -558,7 +558,7 @@ export function SessionExerciseCard({
       <View className="flex-row items-start justify-between">
         <View className="gap-0.5">
           {exercise && <Label>{exercise.muscleGroup}</Label>}
-          <Title>{exercise?.name ?? "Unknown exercise"}</Title>
+          <Title>{exercise?.name ?? entry.exerciseName ?? "Unknown exercise"}</Title>
         </View>
         {editable && onRemoveExercise && (
           <Pressable

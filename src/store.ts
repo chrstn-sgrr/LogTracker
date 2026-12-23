@@ -94,6 +94,16 @@ export interface AppState {
     muscleGroup: MuscleGroup,
     isMachine?: boolean,
   ) => void;
+  /** Rename or regroup a custom exercise; built-in exercises are left alone. */
+  updateCustomExercise: (
+    id: string,
+    patch: { name?: string; muscleGroup?: MuscleGroup },
+  ) => void;
+  /**
+   * Delete a custom exercise. Workouts keep its entries under the saved name;
+   * routine days drop it, since a day cannot be started from a missing exercise.
+   */
+  deleteCustomExercise: (id: string) => void;
   startSession: (startedAt?: number) => string;
   addExerciseToSession: (sessionId: string, exerciseId: string) => void;
   removeExerciseFromSession: (sessionId: string, sessionExerciseId: string) => void;
@@ -141,6 +151,9 @@ export interface AppState {
   addTemplateWorkout: (folderId: string, name: string) => string;
   renameTemplateWorkout: (id: string, name: string) => void;
   deleteTemplateWorkout: (id: string) => void;
+  duplicateTemplateWorkout: (id: string) => string | null;
+  /** Move a day one place up or down among the days of its routine. */
+  moveTemplateWorkout: (id: string, direction: -1 | 1) => void;
   addExerciseToTemplate: (templateId: string, exerciseId: string) => void;
   removeExerciseFromTemplate: (templateId: string, templateExerciseId: string) => void;
   addSetToTemplate: (
@@ -215,6 +228,43 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
         },
       ],
     })),
+
+  updateCustomExercise: (id, patch) =>
+    set((state) => ({
+      exercises: state.exercises.map((e) => {
+        if (e.id !== id || !e.isCustom) return e;
+        const name = patch.name?.trim();
+        return {
+          ...e,
+          ...(name ? { name } : {}),
+          ...(patch.muscleGroup ? { muscleGroup: patch.muscleGroup } : {}),
+        };
+      }),
+    })),
+
+  deleteCustomExercise: (id) =>
+    set((state) => {
+      const target = state.exercises.find((e) => e.id === id);
+      if (!target?.isCustom) return {};
+      return {
+        exercises: state.exercises.filter((e) => e.id !== id),
+        sessions: state.sessions.map((session) =>
+          session.exercises.some((e) => e.exerciseId === id)
+            ? {
+                ...session,
+                exercises: session.exercises.map((e) =>
+                  e.exerciseId === id ? { ...e, exerciseName: target.name } : e,
+                ),
+              }
+            : session,
+        ),
+        templateWorkouts: state.templateWorkouts.map((w) =>
+          w.exercises.some((e) => e.exerciseId === id)
+            ? { ...w, exercises: w.exercises.filter((e) => e.exerciseId !== id) }
+            : w,
+        ),
+      };
+    }),
 
   startSession: (startedAt) => {
     const id = uid();
@@ -462,6 +512,47 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
     set((state) => ({
       templateWorkouts: state.templateWorkouts.filter((w) => w.id !== id),
     })),
+
+  duplicateTemplateWorkout: (id) => {
+    const source = get().templateWorkouts.find((w) => w.id === id);
+    if (!source) return null;
+    const copyId = uid();
+    const copy: TemplateWorkout = {
+      ...source,
+      id: copyId,
+      name: `${source.name} copy`,
+      createdAt: Date.now(),
+      exercises: source.exercises.map((entry) => ({
+        ...entry,
+        id: uid(),
+        sets: entry.sets.map((s) => ({ ...s, id: uid() })),
+      })),
+    };
+    set((state) => {
+      const at = state.templateWorkouts.findIndex((w) => w.id === id);
+      const next = [...state.templateWorkouts];
+      next.splice(at + 1, 0, copy);
+      return { templateWorkouts: next };
+    });
+    return copyId;
+  },
+
+  moveTemplateWorkout: (id, direction) =>
+    set((state) => {
+      const moving = state.templateWorkouts.find((w) => w.id === id);
+      if (!moving) return {};
+      const siblings = state.templateWorkouts.filter(
+        (w) => w.folderId === moving.folderId,
+      );
+      const from = siblings.findIndex((w) => w.id === id);
+      const swapWith = siblings[from + direction];
+      if (!swapWith) return {};
+      return {
+        templateWorkouts: state.templateWorkouts.map((w) =>
+          w.id === id ? swapWith : w.id === swapWith.id ? moving : w,
+        ),
+      };
+    }),
 
   addExerciseToTemplate: (templateId, exerciseId) =>
     set((state) => ({
