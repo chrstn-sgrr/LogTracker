@@ -173,3 +173,43 @@ describe("backup export and import", () => {
     expect(parsed.state.sessions[0].exercises[0].sets).toHaveLength(1);
   });
 });
+
+// Review finding: a newer-version snapshot blocks every write, which silently
+// dropped an explicit Replace data; the import must be saved.
+describe("import over data from a newer app version", () => {
+  it("saves the imported snapshot and later changes", () => {
+    const entries = new Map<string, string>();
+    const adapter: KeyValueStorage = {
+      getItem: (key) => entries.get(key) ?? null,
+      setItem: (key, value) => {
+        entries.set(key, value);
+      },
+      removeItem: (key) => {
+        entries.delete(key);
+      },
+    };
+    const newer = JSON.stringify({
+      version: STORAGE_VERSION + 1,
+      state: { unit: "kg" },
+    });
+    adapter.setItem("logtracker.state", newer);
+    const target = createAppStore(createVersionedStorage(adapter));
+    const parsed = parseBackup(
+      serializeBackup(
+        selectPersistedState(seededStore().getState()),
+        new Date(2026, 11, 23),
+      ),
+    );
+    if (!parsed.ok) throw new Error("expected a valid backup");
+
+    target.getState().replaceData(parsed.state);
+    target.getState().setAccent("amber");
+
+    const saved = JSON.parse(entries.get("logtracker.state")!);
+    expect(saved.version).toBe(STORAGE_VERSION);
+    expect(saved.state.folders.map((f: { name: string }) => f.name)).toEqual([
+      "Upper / Lower",
+    ]);
+    expect(saved.state.accentId).toBe("amber");
+  });
+});

@@ -2,7 +2,6 @@ import { useSyncExternalStore } from "react";
 import { create } from "zustand";
 import type { StateCreator } from "zustand";
 import { persist } from "zustand/middleware";
-import type { PersistStorage } from "zustand/middleware";
 import {
   DEFAULT_WARMUP_SCHEME,
   generateWarmups,
@@ -18,7 +17,7 @@ import {
   migratePersistedState,
   selectPersistedState,
 } from "./persistence";
-import type { PersistedState } from "./persistence";
+import type { GuardedStorage, PersistedState } from "./persistence";
 import { createSeedExercises } from "./seed";
 import { deviceStorage } from "./storage";
 import { DEFAULT_ACCENT_ID, getAccentPreset } from "./theme";
@@ -175,8 +174,16 @@ export interface AppState {
   replaceData: (data: PersistedState) => void;
 }
 
-const createAppState: StateCreator<AppState> = (set, get) => ({
-  replaceData: (data) => set((state) => mergePersistedState(data, state)),
+/** The persist middleware adds `persist` to the store api after this creator's types are fixed. */
+type PersistApi = {
+  persist?: { getOptions: () => { storage?: GuardedStorage<PersistedState> } };
+};
+
+const createAppState: StateCreator<AppState> = (set, get, api) => ({
+  replaceData: (data) => {
+    (api as PersistApi).persist?.getOptions().storage?.allowWrites?.();
+    set((state) => mergePersistedState(data, state));
+  },
 
   exercises: createSeedExercises(),
   sessions: [],
@@ -583,7 +590,7 @@ export function flushPendingSaves() {
 }
 
 export function createAppStore(
-  storage: PersistStorage<PersistedState> = deviceSaves,
+  storage: GuardedStorage<PersistedState> = deviceSaves,
 ) {
   return create<AppState>()(
     persist(createAppState, {

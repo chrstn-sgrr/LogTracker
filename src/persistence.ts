@@ -404,9 +404,14 @@ export function migratePersistedState(
 
 type MaybePromise<T> = T | Promise<T>;
 
+/** Storage that can lift its newer-version write guard for an explicit replace. */
+export interface GuardedStorage<S> extends PersistStorage<S> {
+  allowWrites?: () => void;
+}
+
 export function createVersionedStorage(
   adapter: KeyValueStorage,
-): PersistStorage<PersistedState> {
+): GuardedStorage<PersistedState> {
   // A newer app version wrote the stored snapshot; refusing every later write
   // keeps that data intact if the person downgrades and keeps logging.
   let blockWrites = false;
@@ -454,6 +459,11 @@ export function createVersionedStorage(
   };
 
   return {
+    // An explicit Replace data is the person's choice to discard what a newer
+    // app version wrote, so the imported snapshot must be saved.
+    allowWrites: () => {
+      blockWrites = false;
+    },
     getItem: (name) => {
       let raw: MaybePromise<string | null>;
       try {
@@ -493,7 +503,7 @@ export function createVersionedStorage(
   };
 }
 
-export interface DebouncedStorage<S> extends PersistStorage<S> {
+export interface DebouncedStorage<S> extends GuardedStorage<S> {
   /** Write the pending snapshot now, e.g. when the app goes to the background. */
   flush: () => void;
 }
@@ -504,7 +514,7 @@ export interface DebouncedStorage<S> extends PersistStorage<S> {
  * keystroke. Snapshots are immutable, so serializing at write time is safe.
  */
 export function createDebouncedStorage<S>(
-  inner: PersistStorage<S>,
+  inner: GuardedStorage<S>,
   delayMs = 500,
 ): DebouncedStorage<S> {
   let pending: { name: string; value: StorageValue<S> } | null = null;
@@ -536,6 +546,7 @@ export function createDebouncedStorage<S>(
       }
       return inner.removeItem(name);
     },
+    allowWrites: () => inner.allowWrites?.(),
     flush,
   };
 }
