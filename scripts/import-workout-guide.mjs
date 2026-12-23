@@ -15,6 +15,7 @@ const exercises = JSON.parse(readFileSync(manifestPath, "utf8"));
 // Guide primary muscles -> LogTracker coarse muscle groups.
 const GROUP_MAP = {
   Chest: "chest",
+  Back: "back",
   Lats: "back",
   "Upper Back": "back",
   "Lower Back": "back",

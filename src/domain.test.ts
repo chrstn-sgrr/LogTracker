@@ -9,6 +9,7 @@ import {
   formatWeight,
   generateWarmups,
   groupExercises,
+  hasLoggedSets,
   heaviestWorkingSet,
   lastPerformanceFor,
   matchingPrevSet,
@@ -17,8 +18,10 @@ import {
   readinessScore,
   readinessStatus,
   roundWarmupWeight,
+  routineDayAction,
   sessionVolume,
   setHighlights,
+  workingSetNumbers,
 } from "./domain";
 import type {
   Exercise,
@@ -514,5 +517,64 @@ describe("formatWeight", () => {
 
   it("keeps one decimal when needed", () => {
     expect(formatWeight(102.25, "lb")).toBe("102.3 lb");
+  });
+});
+
+describe("working set numbers", () => {
+  it("numbers working sets from 1 after two warmups", () => {
+    const sets = [
+      { type: "warmup" as const },
+      { type: "warmup" as const },
+      { type: "working" as const },
+      {},
+      { type: "backoff" as const },
+    ];
+    expect(workingSetNumbers(sets)).toEqual([null, null, 1, 2, 3]);
+  });
+
+  it("counts a warmup added after working sets without shifting them", () => {
+    expect(
+      workingSetNumbers([{ type: "working" }, { type: "warmup" }, { type: "working" }]),
+    ).toEqual([1, null, 2]);
+  });
+});
+
+describe("routine day action", () => {
+  it("continues only the day the open workout started from", () => {
+    const open = { templateId: "upper-a" };
+    expect(routineDayAction(open, "upper-a")).toBe("continue");
+    expect(routineDayAction(open, "lower-a")).toBe("blocked");
+  });
+
+  it("starts any day when nothing is open and blocks all days for a free-form workout", () => {
+    expect(routineDayAction(null, "lower-a")).toBe("start");
+    expect(routineDayAction({}, "lower-a")).toBe("blocked");
+  });
+});
+
+describe("hasLoggedSets", () => {
+  it("is true for a done set or typed reps and false for untouched sets", () => {
+    expect(hasLoggedSets(entry("bench", [[135, 0, true]]))).toBe(true);
+    expect(hasLoggedSets(entry("bench", [[135, 8, false]]))).toBe(true);
+    expect(hasLoggedSets(entry("bench", [[135, 0, false]]))).toBe(false);
+    expect(hasLoggedSets(entry("bench", []))).toBe(false);
+  });
+});
+
+describe("progression advice wording", () => {
+  it("says to add the step today, matching what Apply does", () => {
+    const hit = (): SessionExercise => ({
+      ...entry("bench", [[225, 8, true]]),
+      targetRepMin: 8,
+    });
+    const result = exerciseRecommendation({
+      currentEntry: hit(),
+      previousEntry: hit(),
+      beforePreviousEntry: null,
+      muscleGroup: "chest",
+      readiness: null,
+      unit: "lb",
+    });
+    expect(result.detail).toMatch(/Add 5 lb today\.$/);
   });
 });

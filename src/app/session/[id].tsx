@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from "expo-router";
 import { ScrollView, View } from "react-native";
 import { SessionExerciseCard } from "@/components/session-exercise-card";
-import { Card, Muted, Title } from "@/components/ui";
+import { Card, LoadingState, Muted, Title } from "@/components/ui";
 import {
   formatDateTime,
   formatWeight,
@@ -19,7 +19,8 @@ export default function SessionDetailScreen() {
   const sessions = useAppStore((s) => s.sessions);
   const unit = useAppStore((s) => s.unit);
 
-  if (!hydrated || !session) {
+  if (!hydrated) return <LoadingState />;
+  if (!session) {
     return (
       <View className="flex-1 items-center justify-center bg-zinc-950">
         <Muted>Session not found.</Muted>

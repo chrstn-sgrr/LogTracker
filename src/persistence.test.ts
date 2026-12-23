@@ -153,6 +153,17 @@ describe("malformed saved records", () => {
     expect(session.exercises[0].sets.map((s) => s.id)).toEqual(["a", "c"]);
   });
 
+  it("keeps a workout's routine day id and drops a malformed one", () => {
+    const base = { startedAt: 1, endedAt: null, exercises: [] };
+    const result = sanitizePersistedState({
+      sessions: [
+        { ...base, id: "a", templateId: "day-1" },
+        { ...base, id: "b", templateId: 7 },
+      ],
+    });
+    expect(result.sessions.map((s) => s.templateId)).toEqual(["day-1", undefined]);
+  });
+
   it("drops only the bad routine exercise and set", () => {
     const result = sanitizePersistedState({
       templateWorkouts: [

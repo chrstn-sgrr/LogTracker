@@ -9,6 +9,7 @@ import {
   ConfirmDialog,
   EmptyState,
   Label,
+  LoadingState,
   Muted,
 } from "@/components/ui";
 import {
@@ -77,7 +78,8 @@ export default function WorkoutScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session?.endedAt]);
 
-  if (!hydrated || !session) {
+  if (!hydrated) return <LoadingState />;
+  if (!session) {
     return (
       <View className="flex-1 items-center justify-center bg-zinc-950">
         <Muted>Session not found.</Muted>
