@@ -19,6 +19,7 @@ import {
 import type { ExerciseMetaPatch } from "@/components/exercise-targets";
 import { LiveSetRow } from "@/components/set-row";
 import type { SetFieldPatch } from "@/components/set-row";
+import type { RecordKind } from "@/progress";
 import { useAppStore } from "@/store";
 import { getAccentPreset } from "@/theme";
 
@@ -36,6 +37,7 @@ export function LiveExerciseCard({
   onRemoveSet,
   onAddSet,
   onRemoveExercise,
+  recordBadges,
 }: {
   entry: SessionExercise;
   exercise: Exercise | undefined;
@@ -49,6 +51,8 @@ export function LiveExerciseCard({
   onRemoveSet: (setId: string) => void;
   onAddSet: (type?: SetType) => void;
   onRemoveExercise: () => void;
+  /** Records beaten by set id, for the badges under each row. */
+  recordBadges?: Map<string, RecordKind[]>;
 }) {
   const accentHex = getAccentPreset(useAppStore((s) => s.accentId)).hex;
   const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
@@ -119,6 +123,7 @@ export function LiveExerciseCard({
             number={setNumbers[i]}
             prevSet={matchingPrevSet(entry.sets, i, prevPerformance?.sets)}
             bodyweight={bodyweight}
+            records={recordBadges?.get(set.id)}
             onChange={(patch) => onChangeSet(set.id, patch)}
             onRemove={() => onRemoveSet(set.id)}
           />

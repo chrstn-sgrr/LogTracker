@@ -1,5 +1,7 @@
 import { Text, View } from "react-native";
-import type { Session, Unit } from "@/types";
+import type { Exercise, Session, Unit } from "@/types";
+import { RECORD_LABELS, sessionRecordList } from "@/progress";
+import type { RecordKind } from "@/progress";
 import {
   formatElapsed,
   formatWeight,
@@ -27,17 +29,23 @@ export function FinishSummarySheet({
   session,
   unit,
   now,
+  exercises,
+  recordBadges,
   onSave,
   onClose,
 }: {
   session: Session;
   unit: Unit;
+  exercises: Exercise[];
+  /** Records the workout beat, by set id. */
+  recordBadges: Map<string, RecordKind[]>;
   /** The moment Finish was pressed, so the shown duration matches the saved one. */
   now: number;
   onSave: () => void;
   onClose: () => void;
 }) {
   const { done, total } = sessionSetCounts(session);
+  const records = sessionRecordList(session, recordBadges);
   return (
     <Sheet title="Workout summary" onClose={onClose}>
       <View className="mt-3 flex-row gap-2">
@@ -45,6 +53,27 @@ export function FinishSummarySheet({
         <Stat label="Volume" value={formatWeight(sessionVolume(session, unit), unit)} />
         <Stat label="Sets" value={`${done}/${total}`} />
       </View>
+      {records.length > 0 && (
+        <View className="mt-3 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3">
+          <Label>
+            {records.length === 1 ? "1 personal record" : `${records.length} personal records`}
+          </Label>
+          {records.map(({ entry, set, kinds }) => (
+            <View key={set.id} className="mt-2 flex-row items-baseline justify-between gap-3">
+              <Text className="min-w-0 flex-1 text-sm font-semibold text-zinc-100" numberOfLines={1}>
+                {exercises.find((e) => e.id === entry.exerciseId)?.name ??
+                  entry.exerciseName ??
+                  "Exercise"}
+              </Text>
+              <Text className="text-sm text-amber-300 tabular-nums">
+                {formatWeight(set.weight, set.unit)} × {set.reps}
+                {" · "}
+                {kinds.map((k) => RECORD_LABELS[k]).join(", ")}
+              </Text>
+            </View>
+          ))}
+        </View>
+      )}
       {done === 0 && (
         <Muted className="mt-3">No completed sets yet. You can still save it.</Muted>
       )}

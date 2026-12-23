@@ -11,8 +11,10 @@ import {
   SectionLabel,
   Title,
 } from "@/components/ui";
-import { formatDateTime, formatWeight, sessionVolume } from "@/domain";
+import { formatDateTime, formatDaysAgo, formatWeight, lastDoneAt, sessionVolume } from "@/domain";
+import { nextRoutineDay, workoutsThisWeek } from "@/progress";
 import { useAppStore } from "@/store";
+import { useNowOnFocus } from "@/use-now";
 
 export default function LogScreen() {
   // The tab has no header of its own, so the greeting clears the status bar.
@@ -21,11 +23,16 @@ export default function LogScreen() {
   const sessions = useAppStore((s) => s.sessions);
   const unit = useAppStore((s) => s.unit);
   const startSession = useAppStore((s) => s.startSession);
+  const startSessionFromTemplate = useAppStore((s) => s.startSessionFromTemplate);
   const folders = useAppStore((s) => s.folders);
   const templateWorkouts = useAppStore((s) => s.templateWorkouts);
 
   const activeSession = sessions.find((s) => s.id === activeSessionId);
   const lastSession = sessions.find((s) => s.endedAt !== null);
+  const now = useNowOnFocus();
+  const next = nextRoutineDay(sessions, folders, templateWorkouts);
+  const nextDoneAt = next ? lastDoneAt(sessions, next.template.id) : null;
+  const weekCount = workoutsThisWeek(sessions, now);
 
   return (
     <View className="flex-1 bg-zinc-950">
@@ -34,7 +41,10 @@ export default function LogScreen() {
         contentContainerStyle={{ paddingTop: 16 + insets.top }}
       >
         <View>
-          <Title className="text-2xl">Welcome Back</Title>
+          <Label>This week</Label>
+          <Title className="mt-1 text-2xl">
+            {weekCount} {weekCount === 1 ? "workout" : "workouts"}
+          </Title>
         </View>
         {activeSession ? (
           <Card>
@@ -53,17 +63,39 @@ export default function LogScreen() {
           </Card>
         ) : (
           <View className="gap-2">
+            {next && (
+              <Card>
+                <Label>Next up</Label>
+                <Title className="mt-1 text-xl">{next.template.name}</Title>
+                <Muted className="mt-1">
+                  {next.folder.name}
+                  {nextDoneAt !== null
+                    ? ` · last done ${formatDaysAgo(nextDoneAt)}`
+                    : ""}
+                </Muted>
+                <Button
+                  title={`Start ${next.template.name}`}
+                  className="mt-4 h-14 w-full self-stretch"
+                  onPress={() =>
+                    router.push(`/workout/${startSessionFromTemplate(next.template.id)}`)
+                  }
+                />
+              </Card>
+            )}
             <Button
-              title="Start Workout"
-              className="h-14 w-full self-stretch"
+              title="Start empty workout"
+              variant={next ? "secondary" : "primary"}
+              className={`${next ? "h-12" : "h-14"} w-full self-stretch`}
               onPress={() => router.push(`/workout/${startSession()}`)}
             />
-            <Button
-              title="Create Routine"
-              variant="secondary"
-              className="h-12 w-full self-stretch"
-              onPress={() => router.push("/routines")}
-            />
+            {!next && (
+              <Button
+                title="Create Routine"
+                variant="secondary"
+                className="h-12 w-full self-stretch"
+                onPress={() => router.push("/routines")}
+              />
+            )}
           </View>
         )}
 
@@ -71,8 +103,11 @@ export default function LogScreen() {
           <Card>
             <Label>Last session</Label>
             <Title className="mt-1 text-xl">
-              {lastSession.endedAt ? formatDateTime(lastSession.endedAt) : ""}
+              {lastSession.dayName ?? "Workout"}
             </Title>
+            <Muted className="mt-0.5">
+              {lastSession.endedAt ? formatDateTime(lastSession.endedAt) : ""}
+            </Muted>
             <View className="mt-3 flex-row items-baseline gap-2">
               <Text className="text-3xl font-bold text-zinc-50 tabular-nums">
                 {formatWeight(sessionVolume(lastSession, unit), unit)}
@@ -92,7 +127,17 @@ export default function LogScreen() {
         )}
 
         <View>
-          <SectionLabel>Routines</SectionLabel>
+          <View className="flex-row items-center justify-between">
+            <SectionLabel>Routines</SectionLabel>
+            {folders.length > 0 && (
+              <Button
+                title="New routine"
+                size="sm"
+                variant="ghost"
+                onPress={() => router.push("/routines")}
+              />
+            )}
+          </View>
           {folders.length === 0 ? (
             <Muted className="mt-2">No routines yet.</Muted>
           ) : (

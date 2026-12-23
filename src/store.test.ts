@@ -1049,3 +1049,83 @@ describe("rest timer", () => {
     expect(state.restEndsAt).toBeNull();
   });
 });
+
+describe("editing finished workouts", () => {
+  // Source: the captain's answer "editable": weights, reps, set types and
+  // notes can be fixed on a finished workout, and it can be deleted.
+  function finishedWorkout() {
+    const store = useAppStore.getState();
+    const sessionId = store.startSession();
+    store.addExercisesToSession(sessionId, ["bench"]);
+    const entry = () => useAppStore.getState().sessions[0].exercises[0];
+    store.updateSessionExercise(sessionId, entry().id, { autoWarmups: true });
+    store.addSet(sessionId, entry().id, "working");
+    const setId = entry().sets.find((s) => s.type !== "warmup")!.id;
+    store.updateSet(sessionId, entry().id, setId, {
+      weight: 185,
+      reps: 5,
+      done: true,
+    });
+    return { sessionId, entry, setId };
+  }
+
+  beforeEach(() => {
+    useAppStore.setState({
+      sessions: [],
+      activeSessionId: null,
+      unit: "lb",
+      warmupScheme: [
+        { percent: 50, reps: "6-10" },
+        { percent: 80, reps: "2-6" },
+      ],
+    });
+  });
+
+  it("fixes weight, reps and type of a finished set without regenerating warmups", () => {
+    const { sessionId, entry, setId } = finishedWorkout();
+    const store = useAppStore.getState();
+    store.finishSession(sessionId);
+    const warmupsBefore = entry().sets.filter((s) => s.type === "warmup");
+    expect(warmupsBefore).toHaveLength(2);
+
+    store.editFinishedSet(sessionId, entry().id, setId, {
+      weight: 195,
+      reps: 6,
+      type: "failure",
+    });
+    const sets = entry().sets;
+    expect(sets.find((s) => s.id === setId)).toMatchObject({
+      weight: 195,
+      reps: 6,
+      type: "failure",
+      done: true,
+    });
+    expect(sets.filter((s) => s.type === "warmup")).toEqual(warmupsBefore);
+  });
+
+  it("edits notes of a finished workout", () => {
+    const { sessionId, entry } = finishedWorkout();
+    const store = useAppStore.getState();
+    store.finishSession(sessionId);
+    store.updateSessionExercise(sessionId, entry().id, { notes: "Paused reps" });
+    expect(entry().notes).toBe("Paused reps");
+  });
+
+  it("does not edit the sets of a workout still open", () => {
+    const { sessionId, entry, setId } = finishedWorkout();
+    useAppStore.getState().editFinishedSet(sessionId, entry().id, setId, {
+      weight: 999,
+    });
+    expect(entry().sets.find((s) => s.id === setId)!.weight).toBe(185);
+  });
+
+  it("deletes a finished workout and leaves an open one alone", () => {
+    const { sessionId } = finishedWorkout();
+    const store = useAppStore.getState();
+    store.deleteFinishedSession(sessionId);
+    expect(useAppStore.getState().sessions).toHaveLength(1);
+    store.finishSession(sessionId);
+    store.deleteFinishedSession(sessionId);
+    expect(useAppStore.getState().sessions).toHaveLength(0);
+  });
+});

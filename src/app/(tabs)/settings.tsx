@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Linking, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { TrendChart } from "@/components/trend-chart";
 import { Card, IconButton, Label, Muted, Segmented, Title } from "@/components/ui";
 import { backupFileName, parseBackup, serializeBackup } from "@/backup";
 import { pickBackupText, saveBackupFile } from "@/backup-files";
-import { chartPoints, convertWeight, formatWeight } from "@/domain";
+import { convertWeight, formatWeight } from "@/domain";
 import { selectPersistedState } from "@/persistence";
 import { useAppStore } from "@/store";
 import { ACCENT_PRESETS, getAccentPreset } from "@/theme";
@@ -24,47 +25,6 @@ function formatDay(date: string): string {
   const [, month, day] = date.split("-");
   const label = MONTHS[Number(month) - 1];
   return label ? `${label} ${Number(day)}` : date;
-}
-
-function BodyweightChart({ values }: { values: number[] }) {
-  const accentHex = getAccentPreset(useAppStore((s) => s.accentId)).hex;
-  const [width, setWidth] = useState(0);
-  const height = 112;
-  const points = chartPoints(values, width, height);
-
-  return (
-    <View
-      className="h-28 w-full"
-      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-    >
-      {points.slice(0, -1).map((point, i) => {
-        const next = points[i + 1];
-        const length = Math.hypot(next.x - point.x, next.y - point.y);
-        const angle = (Math.atan2(next.y - point.y, next.x - point.x) * 180) / Math.PI;
-        return (
-          <View
-            key={`segment-${i}`}
-            style={{
-              position: "absolute",
-              left: (point.x + next.x) / 2 - length / 2,
-              top: (point.y + next.y) / 2 - 1,
-              width: length,
-              height: 2,
-              backgroundColor: accentHex,
-              transform: [{ rotate: `${angle}deg` }],
-            }}
-          />
-        );
-      })}
-      {points.map((point, i) => (
-        <View
-          key={`point-${i}`}
-          className="absolute h-2.5 w-2.5 bg-accent"
-          style={{ left: point.x - 5, top: point.y - 5, borderRadius: 9999 }}
-        />
-      ))}
-    </View>
-  );
 }
 
 type ImportState =
@@ -367,7 +327,7 @@ export default function SettingsScreen() {
           </View>
           {values.length >= 2 ? (
             <View className="mt-3 rounded-xl bg-inset p-3">
-              <BodyweightChart values={values} />
+              <TrendChart values={values} />
               <View className="mt-1 flex-row justify-between">
                 <Muted>{formatDay(sorted[0].date)}</Muted>
                 <Muted>{formatDay(latest.date)}</Muted>

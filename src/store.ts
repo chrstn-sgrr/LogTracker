@@ -154,6 +154,15 @@ export interface AppState {
   setReadiness: (sessionId: string, readiness: ReadinessCheckIn) => void;
   finishSession: (sessionId: string) => void;
   discardSession: (sessionId: string) => void;
+  /** Fix a set of a finished workout; unlike updateSet it never regenerates auto warmups. */
+  editFinishedSet: (
+    sessionId: string,
+    sessionExerciseId: string,
+    setId: string,
+    patch: Partial<Pick<SetEntry, "weight" | "unit" | "reps" | "type">>,
+  ) => void;
+  /** Delete a finished workout; an open one is left for discardSession. */
+  deleteFinishedSession: (sessionId: string) => void;
   setUnit: (unit: Unit) => void;
   setAccent: (id: string) => void;
   setRoundedCorners: (rounded: boolean) => void;
@@ -472,6 +481,34 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
         state.activeSessionId === sessionId ? null : state.activeSessionId,
       restEndsAt:
         state.activeSessionId === sessionId ? null : state.restEndsAt,
+    })),
+
+  editFinishedSet: (sessionId, sessionExerciseId, setId, patch) =>
+    set((state) => ({
+      sessions: state.sessions.map((session) =>
+        session.id !== sessionId || session.endedAt === null
+          ? session
+          : {
+              ...session,
+              exercises: session.exercises.map((entry) =>
+                entry.id !== sessionExerciseId
+                  ? entry
+                  : {
+                      ...entry,
+                      sets: entry.sets.map((s) =>
+                        s.id === setId ? { ...s, ...patch } : s,
+                      ),
+                    },
+              ),
+            },
+      ),
+    })),
+
+  deleteFinishedSession: (sessionId) =>
+    set((state) => ({
+      sessions: state.sessions.filter(
+        (s) => s.id !== sessionId || s.endedAt === null,
+      ),
     })),
 
   setUnit: (unit) => set({ unit }),
