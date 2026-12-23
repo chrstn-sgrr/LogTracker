@@ -948,6 +948,8 @@ describe("bodyweight exercises", () => {
     expect(
       recommendationChanges(current, "progress", previous, "back", true),
     ).toEqual({ updates: [], removeSetId: null });
+  });
+});
 
 describe("rest timer math", () => {
   // Rest bar item of the LogTracker polish plan: remaining time and -10 / +10 s.
