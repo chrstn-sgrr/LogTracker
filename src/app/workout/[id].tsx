@@ -232,9 +232,9 @@ export default function WorkoutScreen() {
 
         <View className="flex-row items-center gap-3 border-b border-line pb-2">
           <View
-            className={`h-2 w-2 rounded-full ${
-              readiness ? "bg-accent" : "bg-zinc-600"
-            }`}
+            // Fixed radius: rounded-full follows the Sharp corners setting.
+            style={{ borderRadius: 9999 }}
+            className={`h-2 w-2 ${readiness ? "bg-accent" : "bg-zinc-600"}`}
           />
           <View className="flex-1">
             <Text

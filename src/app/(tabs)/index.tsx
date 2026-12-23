@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Button,
   Card,
@@ -14,6 +15,8 @@ import { formatDateTime, formatWeight, sessionVolume } from "@/domain";
 import { useAppStore } from "@/store";
 
 export default function LogScreen() {
+  // The tab has no header of its own, so the greeting clears the status bar.
+  const insets = useSafeAreaInsets();
   const activeSessionId = useAppStore((s) => s.activeSessionId);
   const sessions = useAppStore((s) => s.sessions);
   const unit = useAppStore((s) => s.unit);
@@ -26,7 +29,10 @@ export default function LogScreen() {
 
   return (
     <View className="flex-1 bg-zinc-950">
-      <ScrollView contentContainerClassName="gap-4 p-4">
+      <ScrollView
+        contentContainerClassName="gap-4 p-4"
+        contentContainerStyle={{ paddingTop: 16 + insets.top }}
+      >
         <View>
           <Title className="text-2xl">Welcome Back</Title>
         </View>

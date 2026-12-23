@@ -10,6 +10,14 @@ import { useAppStore } from "@/store";
 import { useFlushSavesOnBackground } from "@/use-flush-saves";
 import { getAccentPreset } from "@/theme";
 
+/** Wider screens get a phone-width column; on phones it fills the screen. */
+const COLUMN_STYLE = {
+  flex: 1,
+  width: "100%",
+  maxWidth: 560,
+  alignSelf: "center",
+} as const;
+
 export default function RootLayout() {
   // Icons read the font's loaded state during render. Loading it at the root
   // makes the static export inline the @font-face rule and server-render the
@@ -42,6 +50,7 @@ export default function RootLayout() {
       className="bg-inset"
     >
       <StatusBar style="light" />
+      <View style={COLUMN_STYLE}>
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: BG },
@@ -55,7 +64,7 @@ export default function RootLayout() {
         <Stack.Screen name="workout/[id]" options={{ title: "Workout" }} />
         <Stack.Screen name="session/[id]" options={{ title: "Session" }} />
         <Stack.Screen name="exercise/[id]" options={{ title: "Exercise" }} />
-        <Stack.Screen name="folder/[id]" options={{ title: "Routine" }} />
+        <Stack.Screen name="folder/[id]" options={{ title: "" }} />
         <Stack.Screen name="routines" options={{ title: "Routines" }} />
         <Stack.Screen name="template/[id]" options={{ title: "Day" }} />
         <Stack.Screen
@@ -67,6 +76,7 @@ export default function RootLayout() {
           options={{ title: "New exercise", presentation: "modal" }}
         />
       </Stack>
+      </View>
     </View>
   );
 }

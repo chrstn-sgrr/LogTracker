@@ -3,14 +3,18 @@ import {
   DEFAULT_WARMUP_SCHEME,
   REST_OPTIONS,
   chartPoints,
+  countSessionsUsing,
   convertWeight,
   exerciseRecommendation,
+  exerciseEquipment,
+  formatDaysAgo,
   formatRestDuration,
   formatWeight,
   generateWarmups,
   groupExercises,
   hasLoggedSets,
   heaviestWorkingSet,
+  lastDoneAt,
   lastPerformanceFor,
   matchingPrevSet,
   normalizeBrand,
@@ -517,6 +521,65 @@ describe("formatWeight", () => {
 
   it("keeps one decimal when needed", () => {
     expect(formatWeight(102.25, "lb")).toBe("102.3 lb");
+  });
+
+  // LOGT polish "visual-cleanup": volumes get thousands separators.
+  it("groups thousands, keeping the decimal", () => {
+    expect(formatWeight(12430, "lb")).toBe("12,430 lb");
+    expect(formatWeight(1234567.5, "kg")).toBe("1,234,567.5 kg");
+    expect(formatWeight(999, "lb")).toBe("999 lb");
+  });
+});
+
+const day = (y: number, m: number, d: number, h = 12) =>
+  new Date(y, m - 1, d, h).getTime();
+
+const doneSession = (id: string, templateId: string | undefined, endedAt: number | null, exerciseIds: string[] = []): Session => ({
+  id,
+  startedAt: (endedAt ?? 0) - 3_600_000,
+  endedAt,
+  templateId,
+  exercises: exerciseIds.map((exerciseId, i) => ({ id: `${id}-${i}`, exerciseId, sets: [] })),
+});
+
+describe("routine day history", () => {
+  // LOGT polish "routine-page": each day shows when it was last done.
+  it("finds the latest finished workout from a day", () => {
+    const sessions = [
+      doneSession("a", "upper", day(2026, 12, 1)),
+      doneSession("b", "upper", day(2026, 12, 10)),
+      doneSession("c", "lower", day(2026, 12, 20)),
+      doneSession("d", "upper", null),
+    ];
+    expect(lastDoneAt(sessions, "upper")).toBe(day(2026, 12, 10));
+    expect(lastDoneAt(sessions, "legs")).toBeNull();
+  });
+
+  it("words the gap in calendar days", () => {
+    const now = day(2026, 12, 23, 9);
+    expect(formatDaysAgo(day(2026, 12, 23, 1), now)).toBe("today");
+    expect(formatDaysAgo(day(2026, 12, 22, 23), now)).toBe("yesterday");
+    expect(formatDaysAgo(day(2026, 12, 13), now)).toBe("10 days ago");
+  });
+});
+
+describe("custom exercise helpers", () => {
+  // LOGT polish "custom-edit": the delete warning counts workouts using it.
+  it("counts workouts that logged an exercise once each", () => {
+    const sessions = [
+      doneSession("a", undefined, 1, ["x", "x"]),
+      doneSession("b", undefined, 2, ["y"]),
+    ];
+    expect(countSessionsUsing(sessions, "x")).toBe(1);
+    expect(countSessionsUsing(sessions, "z")).toBe(0);
+  });
+
+  // LOGT polish "library-filter": equipment shows on every row.
+  it("labels equipment, falling back to the machine flag", () => {
+    const base = { id: "1", name: "n", muscleGroup: "chest", createdAt: 0 } as const;
+    expect(exerciseEquipment({ ...base, isCustom: false, equipment: "Barbell" })).toBe("Barbell");
+    expect(exerciseEquipment({ ...base, isCustom: true, isMachine: true })).toBe("Machine");
+    expect(exerciseEquipment({ ...base, isCustom: true })).toBe("Free weight");
   });
 });
 
