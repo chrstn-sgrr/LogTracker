@@ -30,12 +30,17 @@ export interface ReadinessCheckIn {
   stress: Stress;
 }
 
+/** The guide's logging kinds the app supports; absent means weight_reps. */
+export type ExerciseType = "weight_reps" | "bodyweight_reps";
+
 export interface Exercise {
   id: string;
   name: string;
   muscleGroup: MuscleGroup;
   isCustom: boolean;
   isMachine?: boolean;
+  /** Seeded from the guide; bodyweight sets store only the added weight. */
+  exerciseType?: ExerciseType;
   equipment?: string;
   primaryMuscle?: string;
   secondaryMuscles?: string[];

@@ -6,6 +6,7 @@ import type { ExerciseRecommendation } from "@/domain";
 import {
   canApplyRecommendation,
   hasLoggedSets,
+  isBodyweightExercise,
   matchingPrevSet,
   workingSetNumbers,
 } from "@/domain";
@@ -52,6 +53,7 @@ export function LiveExerciseCard({
   const accentHex = getAccentPreset(useAppStore((s) => s.accentId)).hex;
   const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const bodyweight = isBodyweightExercise(exercise);
   const setNumbers = workingSetNumbers(entry.sets);
   const brand = entry.machineBrand ?? "";
   const notes = entry.notes ?? "";
@@ -82,7 +84,7 @@ export function LiveExerciseCard({
           {" · "}
           {recommendation.detail}
         </Text>
-        {canApplyRecommendation(recommendation, prevPerformance) && (
+        {canApplyRecommendation(recommendation, prevPerformance, bodyweight) && (
           <Button
             title="Apply"
             size="sm"
@@ -105,7 +107,7 @@ export function LiveExerciseCard({
       <View className="mt-3">
         <View className="flex-row items-center gap-1 pb-1">
           <Label className="w-8 text-center">Set</Label>
-          <Label className="flex-[1.4]">Weight</Label>
+          <Label className="flex-[1.4]">{bodyweight ? "Added" : "Weight"}</Label>
           <Label className="flex-1">Reps</Label>
           <View className="w-[7.5rem]" />
         </View>
@@ -116,6 +118,7 @@ export function LiveExerciseCard({
             index={i}
             number={setNumbers[i]}
             prevSet={matchingPrevSet(entry.sets, i, prevPerformance?.sets)}
+            bodyweight={bodyweight}
             onChange={(patch) => onChangeSet(set.id, patch)}
             onRemove={() => onRemoveSet(set.id)}
           />

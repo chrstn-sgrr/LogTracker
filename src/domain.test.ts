@@ -11,11 +11,13 @@ import {
   formatDaysAgo,
   formatElapsed,
   formatRestDuration,
+  formatSetLoad,
   formatWeight,
   generateWarmups,
   groupExercises,
   hasLoggedSets,
   heaviestWorkingSet,
+  isBodyweightExercise,
   lastDoneAt,
   lastPerformanceFor,
   matchingPrevSet,
@@ -814,5 +816,134 @@ describe("formatElapsed", () => {
     expect(formatElapsed(65_000)).toBe("1:05");
     expect(formatElapsed(3_723_000)).toBe("1:02:03");
     expect(formatElapsed(-5)).toBe("0:00");
+  });
+});
+
+// Captain's pick "bodyweight-reps" (LOGT-15 question 6): sets log reps with an
+// optional added weight, progress is judged by reps, volume stays at the added
+// weight only, and 0 lb is never shown.
+describe("bodyweight exercises", () => {
+  const set = (weight: number, reps: number) => ({
+    weight,
+    unit: "lb" as Unit,
+    reps,
+  });
+
+  it("is decided by the guide's exercise type", () => {
+    expect(isBodyweightExercise({ exerciseType: "bodyweight_reps" })).toBe(true);
+    expect(isBodyweightExercise({ exerciseType: "weight_reps" })).toBe(false);
+    expect(isBodyweightExercise({})).toBe(false);
+    expect(isBodyweightExercise(undefined)).toBe(false);
+  });
+
+  it("shows the added weight with a plus and never 0 lb", () => {
+    expect(formatSetLoad(0, "lb", true)).toBe("+0 lb");
+    expect(formatSetLoad(25, "lb", true)).toBe("+25 lb");
+    expect(formatSetLoad(2.5, "kg", true)).toBe("+2.5 kg");
+    expect(formatSetLoad(135, "lb", false)).toBe("135 lb");
+  });
+
+  it("counts only the added weight in volume", () => {
+    const pullUps = session(1, [
+      entry("pull-up", [
+        [0, 10, true],
+        [10, 8, true],
+        [10, 5, false],
+      ]),
+    ]);
+    expect(sessionVolume(pullUps, "lb")).toBe(10 * 8);
+  });
+
+  it("highlights by reps when the added weight is 0", () => {
+    expect(setHighlights(set(0, 9), set(0, 8), true)).toEqual({
+      weight: null,
+      reps: "green",
+    });
+    expect(setHighlights(set(0, 10), set(0, 8), true)).toEqual({
+      weight: null,
+      reps: "purple",
+    });
+    expect(setHighlights(set(0, 8), set(0, 8), true)).toEqual({
+      weight: "yellow",
+      reps: "yellow",
+    });
+    expect(setHighlights(set(0, 7), set(0, 8), true)).toEqual({
+      weight: null,
+      reps: "yellow",
+    });
+  });
+
+  it("marks a changed added weight yellow without changing the rep tier", () => {
+    expect(setHighlights(set(10, 9), set(5, 8), true)).toEqual({
+      weight: "yellow",
+      reps: "green",
+    });
+  });
+
+  it("ignores warmups and empty reps", () => {
+    const none = { weight: null, reps: null };
+    expect(setHighlights({ ...set(0, 9), type: "warmup" }, set(0, 8), true)).toEqual(none);
+    expect(setHighlights(set(0, 0), set(0, 8), true)).toEqual(none);
+    expect(setHighlights(set(0, 8), set(0, 0), true)).toEqual(none);
+  });
+
+  it("still ignores 0 lb weighted sets", () => {
+    expect(setHighlights(set(0, 9), set(0, 8))).toEqual({
+      weight: null,
+      reps: null,
+    });
+  });
+
+  const advice = (
+    previous: SessionExercise | null,
+    beforePrevious: SessionExercise | null,
+    targetRepMin = 0,
+    bodyweight = true,
+  ) =>
+    exerciseRecommendation({
+      currentEntry: { ...entry("pull-up", []), targetRepMin },
+      previousEntry: previous,
+      beforePreviousEntry: beforePrevious,
+      muscleGroup: "back",
+      readiness: null,
+      unit: "lb",
+      bodyweight,
+    });
+
+  it("reaches Ready to progress from reps alone, with no weight to add", () => {
+    const previous = entry("pull-up", [
+      [0, 9, true],
+      [0, 8, true],
+    ]);
+    const before = entry("pull-up", [
+      [0, 8, true],
+      [0, 6, true],
+    ]);
+    const result = advice(previous, before);
+    expect(result.title).toBe("Ready to progress");
+    expect(result.detail).toBe(
+      "All working sets improved over the session before. Aim for more reps today.",
+    );
+    expect(advice(previous, before, 0, false).title).toBe("Repeat last session");
+  });
+
+  it("progresses when every set hits the rep target at 0 added weight", () => {
+    const previous = entry("pull-up", [
+      [0, 8, true],
+      [0, 8, true],
+    ]);
+    expect(advice(previous, null, 8).title).toBe("Ready to progress");
+    expect(advice(previous, null, 10).title).toBe("Repeat last session");
+  });
+
+  it("offers no Apply for bodyweight progress and changes no weights", () => {
+    const previous = entry("pull-up", [[0, 8, true]]);
+    const progress = { action: "progress" as const, title: "t", detail: "d" };
+    expect(canApplyRecommendation(progress, previous, true)).toBe(false);
+    expect(canApplyRecommendation(progress, previous, false)).toBe(true);
+    const current = entry("pull-up", [[0, 0, false]]);
+    expect(
+      recommendationChanges(current, "progress", previous, "back", true),
+    ).toEqual({ updates: [], removeSetId: null });
   });
 });

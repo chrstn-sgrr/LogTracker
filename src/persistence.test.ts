@@ -3,6 +3,7 @@ import {
   STORAGE_VERSION,
   createDebouncedStorage,
   isUuid,
+  mergePersistedState,
   migratePersistedState,
   sanitizePersistedState,
 } from "./persistence";
@@ -258,4 +259,22 @@ describe("debounced saves", () => {
 
     expect(writes).toEqual([]);
   });
+});
+
+// Captain's pick "bodyweight-reps": the exercise type lives in the bundled
+// library, so saved data from before it needs no migration.
+describe("exercise types after loading older saved data", () => {
+  it("gives seeded exercises the guide's type without changing the saved shape", () => {
+    const saved = versionOneSnapshot();
+    expect(saved.exercises.every((e) => e.isCustom)).toBe(true);
+    const merged = mergePersistedState(saved, {
+      exercises: [],
+    } as unknown as PersistedState & { exercises: never[] });
+    const byId = new Map(merged.exercises.map((e) => [e.id, e]));
+    expect(byId.get("guide:pull-up")?.exerciseType).toBe("bodyweight_reps");
+    expect(byId.get("guide:bench-press")?.exerciseType).toBe("weight_reps");
+    expect(byId.get("lq3k9-abc123")?.exerciseType).toBeUndefined();
+    expect(merged.sessions).toEqual(saved.sessions);
+  });
+
 });
