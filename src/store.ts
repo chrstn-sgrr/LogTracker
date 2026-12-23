@@ -4,6 +4,7 @@ import type { StateCreator } from "zustand";
 import { persist } from "zustand/middleware";
 import {
   DEFAULT_WARMUP_SCHEME,
+  adjustedRestEnd,
   generateWarmups,
   heaviestWorkingSet,
   moveItem,
@@ -82,6 +83,8 @@ export interface AppState {
   exercises: Exercise[];
   sessions: Session[];
   activeSessionId: string | null;
+  /** Epoch ms when the running rest ends; null when no rest is running. */
+  restEndsAt: number | null;
   unit: Unit;
   accentId: string;
   roundedCorners: boolean;
@@ -105,6 +108,11 @@ export interface AppState {
    * routine days drop it, since a day cannot be started from a missing exercise.
    */
   deleteCustomExercise: (id: string) => void;
+  /** Start a rest that ends `seconds` from `now`, replacing any running one. */
+  startRest: (seconds: number, now?: number) => void;
+  /** Move the running rest's end by `deltaSeconds`; ends it when none is left. */
+  adjustRest: (deltaSeconds: number, now?: number) => void;
+  clearRest: () => void;
   startSession: (startedAt?: number) => string;
   addExerciseToSession: (sessionId: string, exerciseId: string) => void;
   removeExerciseFromSession: (sessionId: string, sessionExerciseId: string) => void;
@@ -219,6 +227,7 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
   exercises: createSeedExercises(),
   sessions: [],
   activeSessionId: null,
+  restEndsAt: null,
   unit: "lb",
   accentId: DEFAULT_ACCENT_ID,
   roundedCorners: false,
@@ -226,6 +235,19 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
   bodyweightEntries: [],
   folders: [],
   templateWorkouts: [],
+
+  startRest: (seconds, now = Date.now()) =>
+    set({ restEndsAt: now + seconds * 1000 }),
+
+  adjustRest: (deltaSeconds, now = Date.now()) =>
+    set((state) => ({
+      restEndsAt:
+        state.restEndsAt === null
+          ? null
+          : adjustedRestEnd(state.restEndsAt, deltaSeconds, now),
+    })),
+
+  clearRest: () => set({ restEndsAt: null }),
 
   addCustomExercise: (name, muscleGroup, isMachine) =>
     set((state) => ({
@@ -439,6 +461,8 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
       })),
       activeSessionId:
         state.activeSessionId === sessionId ? null : state.activeSessionId,
+      restEndsAt:
+        state.activeSessionId === sessionId ? null : state.restEndsAt,
     })),
 
   discardSession: (sessionId) =>
@@ -446,6 +470,8 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
       sessions: state.sessions.filter((s) => s.id !== sessionId),
       activeSessionId:
         state.activeSessionId === sessionId ? null : state.activeSessionId,
+      restEndsAt:
+        state.activeSessionId === sessionId ? null : state.restEndsAt,
     })),
 
   setUnit: (unit) => set({ unit }),

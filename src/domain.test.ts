@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_WARMUP_SCHEME,
+  REST_ADJUST_SECONDS,
   REST_OPTIONS,
   canApplyRecommendation,
   chartPoints,
@@ -9,7 +10,9 @@ import {
   exerciseRecommendation,
   exerciseEquipment,
   formatDaysAgo,
+  adjustedRestEnd,
   formatElapsed,
+  restRemainingSeconds,
   formatRestDuration,
   formatSetLoad,
   formatWeight,
@@ -945,5 +948,34 @@ describe("bodyweight exercises", () => {
     expect(
       recommendationChanges(current, "progress", previous, "back", true),
     ).toEqual({ updates: [], removeSetId: null });
+
+describe("rest timer math", () => {
+  // Rest bar item of the LogTracker polish plan: remaining time and -10 / +10 s.
+  const START = 1_700_000_000_000;
+
+  it("adjusts by ten seconds, as the captain asked, not fifteen", () => {
+    expect(REST_ADJUST_SECONDS).toBe(10);
+  });
+
+  it("rounds remaining time up so zero only shows when the rest is over", () => {
+    const endsAt = START + 90_000;
+    expect(restRemainingSeconds(endsAt, START)).toBe(90);
+    expect(restRemainingSeconds(endsAt, START + 400)).toBe(90);
+    expect(restRemainingSeconds(endsAt, START + 1_000)).toBe(89);
+    expect(restRemainingSeconds(endsAt, START + 89_001)).toBe(1);
+    expect(restRemainingSeconds(endsAt, START + 90_000)).toBe(0);
+    expect(restRemainingSeconds(endsAt, START + 120_000)).toBe(0);
+  });
+
+  it("moves the end 10 seconds later or earlier", () => {
+    const endsAt = START + 60_000;
+    expect(adjustedRestEnd(endsAt, 10, START)).toBe(START + 70_000);
+    expect(adjustedRestEnd(endsAt, -10, START)).toBe(START + 50_000);
+  });
+
+  it("ends the rest when -10 leaves no time", () => {
+    expect(adjustedRestEnd(START + 10_000, -10, START)).toBeNull();
+    expect(adjustedRestEnd(START + 4_000, -10, START)).toBeNull();
+    expect(adjustedRestEnd(START + 10_001, -10, START)).toBe(START + 1);
   });
 });

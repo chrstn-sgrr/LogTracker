@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
+import { useKeepAwake } from "expo-keep-awake";
 import { router, useLocalSearchParams } from "expo-router";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
+import { REST_BAR_CLEARANCE, RestBar } from "@/components/rest-bar";
 import { LiveExerciseCard } from "@/components/live-exercise-card";
 import { FinishSummarySheet } from "@/components/finish-summary-sheet";
 import { ReadinessSheet } from "@/components/readiness-sheet";
@@ -8,7 +10,6 @@ import {
   Button,
   ConfirmDialog,
   EmptyState,
-  Label,
   LoadingState,
   Muted,
 } from "@/components/ui";
@@ -17,7 +18,6 @@ import {
   exerciseRecommendation,
   isBodyweightExercise,
   formatElapsed,
-  formatRestDuration,
   formatWeight,
   lastPerformanceFor,
   readinessLabel,
@@ -28,6 +28,7 @@ import {
   sessionVolume,
 } from "@/domain";
 import type { RecommendationAction } from "@/domain";
+import { setDoneHaptic } from "@/rest-alerts";
 import { useAppStore, useStoreHydrated } from "@/store";
 import type { SessionExercise } from "@/types";
 
@@ -55,24 +56,9 @@ export default function WorkoutScreen() {
   const [finishedAt, setFinishedAt] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [readinessOpen, setReadinessOpen] = useState(false);
-  const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
-  const [restRemaining, setRestRemaining] = useState(0);
-
-  useEffect(() => {
-    if (restEndsAt === null) return;
-    const id = setInterval(() => {
-      const remaining = Math.max(
-        0,
-        Math.ceil((restEndsAt - Date.now()) / 1000),
-      );
-      setRestRemaining(remaining);
-      if (remaining <= 0) {
-        setRestEndsAt(null);
-        clearInterval(id);
-      }
-    }, 1000);
-    return () => clearInterval(id);
-  }, [restEndsAt]);
+  const restEndsAt = useAppStore((s) => s.restEndsAt);
+  const startRest = useAppStore((s) => s.startRest);
+  useKeepAwake();
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -167,7 +153,12 @@ export default function WorkoutScreen() {
 
   return (
     <View className="flex-1 bg-zinc-950">
-      <ScrollView contentContainerClassName="gap-4 p-4">
+      <ScrollView
+        contentContainerClassName="gap-4 p-4"
+        contentContainerStyle={
+          restEndsAt !== null ? { paddingBottom: REST_BAR_CLEARANCE } : undefined
+        }
+      >
         <View>
           <Text className="text-2xl font-bold text-zinc-50" numberOfLines={1}>
             {session.dayName ?? "Workout"}
@@ -213,23 +204,6 @@ export default function WorkoutScreen() {
           />
         </View>
 
-        {restEndsAt !== null && (
-          <View className="rounded-2xl border border-accent/30 bg-accent/10 p-4">
-            <Label>Rest</Label>
-            <View className="mt-1 flex-row items-center justify-between">
-              <Text className="text-3xl font-bold text-accent tabular-nums">
-                {formatRestDuration(restRemaining)}
-              </Text>
-              <Pressable
-                onPress={() => setRestEndsAt(null)}
-                className="rounded-xl px-4 py-2 active:bg-white/10"
-              >
-                <Text className="text-sm font-semibold text-zinc-100">Skip</Text>
-              </Pressable>
-            </View>
-          </View>
-        )}
-
         {session.exercises.length === 0 && (
           <EmptyState
             icon="barbell-outline"
@@ -269,8 +243,8 @@ export default function WorkoutScreen() {
                     entry.restSeconds && entry.restSeconds > 0
                       ? entry.restSeconds
                       : DEFAULT_REST_SECONDS;
-                  setRestEndsAt(Date.now() + restSeconds * 1000);
-                  setRestRemaining(restSeconds);
+                  startRest(restSeconds);
+                  setDoneHaptic();
                 }
                 updateSet(session.id, entry.id, setId, patch);
               }}
@@ -309,6 +283,8 @@ export default function WorkoutScreen() {
           />
         </View>
       </ScrollView>
+
+      {restEndsAt !== null && <RestBar endsAt={restEndsAt} />}
 
       {readinessOpen && (
         <ReadinessSheet

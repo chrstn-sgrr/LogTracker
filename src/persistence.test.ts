@@ -47,6 +47,7 @@ function versionOneSnapshot(): PersistedState {
       },
     ],
     activeSessionId: "session-old",
+    restEndsAt: null,
     unit: "lb",
     accentId: "lime",
     roundedCorners: false,
