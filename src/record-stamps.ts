@@ -2,6 +2,7 @@ import type { Trash } from "./persistence";
 import type {
   BodyweightEntry,
   Exercise,
+  ExerciseNote,
   Folder,
   Session,
   TemplateWorkout,
@@ -14,6 +15,7 @@ export interface StampedRecords {
   folders: Folder[];
   templateWorkouts: TemplateWorkout[];
   bodyweightEntries: BodyweightEntry[];
+  exerciseNotes: ExerciseNote[];
   trash: Trash;
 }
 
@@ -24,6 +26,7 @@ const COLLECTIONS: Collection[] = [
   "folders",
   "templateWorkouts",
   "bodyweightEntries",
+  "exerciseNotes",
 ];
 
 type Stamped = { id: string; updatedAt: number; deletedAt?: number };

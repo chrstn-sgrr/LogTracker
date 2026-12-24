@@ -72,6 +72,7 @@ export function Button({
   size = "md",
   disabled,
   className,
+  accessibilityLabel,
 }: {
   title: string;
   onPress: () => void;
@@ -79,6 +80,8 @@ export function Button({
   size?: "md" | "sm";
   disabled?: boolean;
   className?: string;
+  /** Spoken name when the visible title is too short to tell buttons apart. */
+  accessibilityLabel?: string;
 }) {
   const state =
     variant === "primary"
@@ -103,7 +106,7 @@ export function Button({
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={title}
+      accessibilityLabel={accessibilityLabel ?? title}
       accessibilityState={{ disabled: !!disabled }}
       style={({ pressed }) =>
         pressed && !disabled ? { transform: [{ scale: 0.98 }] } : undefined

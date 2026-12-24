@@ -8,6 +8,8 @@ import { uid } from "./uid";
 import type {
   BodyweightEntry,
   Exercise,
+  ExerciseNote,
+  ExerciseType,
   Folder,
   MuscleGroup,
   Session,
@@ -49,6 +51,7 @@ export interface PersistedState {
   bodyweightEntries: BodyweightEntry[];
   folders: Folder[];
   templateWorkouts: TemplateWorkout[];
+  exerciseNotes: ExerciseNote[];
 }
 
 /** Deleted records, kept out of every view and saved with their collection. */
@@ -58,6 +61,7 @@ export interface Trash {
   folders: Folder[];
   templateWorkouts: TemplateWorkout[];
   bodyweightEntries: BodyweightEntry[];
+  exerciseNotes: ExerciseNote[];
 }
 
 export function emptyTrash(): Trash {
@@ -67,6 +71,7 @@ export function emptyTrash(): Trash {
     folders: [],
     templateWorkouts: [],
     bodyweightEntries: [],
+    exerciseNotes: [],
   };
 }
 
@@ -83,6 +88,7 @@ export function defaultPersistedState(): PersistedState {
     bodyweightEntries: [],
     folders: [],
     templateWorkouts: [],
+    exerciseNotes: [],
   };
 }
 
@@ -111,6 +117,7 @@ export function selectPersistedState(
       ...state.templateWorkouts,
       ...state.trash.templateWorkouts,
     ],
+    exerciseNotes: [...state.exerciseNotes, ...state.trash.exerciseNotes],
   };
 }
 
@@ -127,6 +134,18 @@ function isMuscleGroup(value: unknown): value is MuscleGroup {
     typeof value === "string" &&
     (MUSCLE_GROUPS as readonly string[]).includes(value)
   );
+}
+
+const EXERCISE_TYPES: readonly string[] = [
+  "weight_reps",
+  "bodyweight_reps",
+  "assisted_bodyweight",
+  "duration",
+  "distance_duration",
+];
+
+function isExerciseType(value: unknown): value is ExerciseType {
+  return typeof value === "string" && EXERCISE_TYPES.includes(value);
 }
 
 function isFiniteNumber(value: unknown): value is number {
@@ -183,6 +202,9 @@ function sanitizeCustomExercises(value: unknown): Exercise[] | undefined {
       muscleGroup: item.muscleGroup,
       isCustom: true,
       isMachine: typeof item.isMachine === "boolean" ? item.isMachine : false,
+      exerciseType: isExerciseType(item.exerciseType)
+        ? item.exerciseType
+        : undefined,
       equipment:
         typeof item.equipment === "string" ? item.equipment : undefined,
       primaryMuscle:
@@ -210,6 +232,11 @@ function sanitizeWarmupScheme(value: unknown): WarmupStep[] | undefined {
   return steps;
 }
 
+/** A value a newer set kind may carry: absent, or a finite number that is not negative. */
+function isOptionalAmount(value: unknown): boolean {
+  return value === undefined || (isFiniteNumber(value) && value >= 0);
+}
+
 function isSetEntry(value: unknown): value is SetEntry {
   if (!isRecord(value)) return false;
   return (
@@ -217,7 +244,10 @@ function isSetEntry(value: unknown): value is SetEntry {
     isFiniteNumber(value.weight) &&
     isUnit(value.unit) &&
     isFiniteNumber(value.reps) &&
-    typeof value.done === "boolean"
+    typeof value.done === "boolean" &&
+    isOptionalAmount(value.seconds) &&
+    isOptionalAmount(value.distanceM) &&
+    isOptionalAmount(value.assistance)
   );
 }
 
@@ -305,7 +335,10 @@ function isTemplateSet(value: unknown): value is TemplateSet {
   return (
     typeof value.id === "string" &&
     isFiniteNumber(value.weight) &&
-    isUnit(value.unit)
+    isUnit(value.unit) &&
+    isOptionalAmount(value.seconds) &&
+    isOptionalAmount(value.distanceM) &&
+    isOptionalAmount(value.assistance)
   );
 }
 
@@ -354,6 +387,20 @@ function sanitizeTemplateWorkouts(value: unknown[]): TemplateWorkout[] {
     counts.set(workout.folderId, position + 1);
     return { ...workout, position };
   });
+}
+
+function sanitizeExerciseNotes(value: unknown[]): ExerciseNote[] {
+  const seen = new Set<string>();
+  const notes: ExerciseNote[] = [];
+  for (const item of value) {
+    if (!isRecord(item)) continue;
+    if (typeof item.id !== "string" || item.id.length === 0) continue;
+    if (typeof item.text !== "string") continue;
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    notes.push({ id: item.id, text: item.text, ...syncFields(item, 0) });
+  }
+  return notes;
 }
 
 export function sanitizePersistedState(value: unknown): PersistedState {
@@ -407,6 +454,9 @@ export function sanitizePersistedState(value: unknown): PersistedState {
     templateWorkouts: Array.isArray(value.templateWorkouts)
       ? sanitizeTemplateWorkouts(value.templateWorkouts)
       : defaults.templateWorkouts,
+    exerciseNotes: Array.isArray(value.exerciseNotes)
+      ? sanitizeExerciseNotes(value.exerciseNotes)
+      : defaults.exerciseNotes,
   };
 }
 
@@ -449,6 +499,7 @@ export function mergePersistedState<T extends PersistedState & { trash: Trash }>
   const folders = partitionDeleted(restored.folders);
   const templates = partitionDeleted(restored.templateWorkouts);
   const weighIns = partitionDeleted(restored.bodyweightEntries);
+  const notes = partitionDeleted(restored.exerciseNotes);
   return {
     ...currentState,
     ...restored,
@@ -457,12 +508,14 @@ export function mergePersistedState<T extends PersistedState & { trash: Trash }>
     folders: folders.live,
     templateWorkouts: templates.live,
     bodyweightEntries: weighIns.live,
+    exerciseNotes: notes.live,
     trash: {
       exercises: customs.deleted,
       sessions: sessions.deleted,
       folders: folders.deleted,
       templateWorkouts: templates.deleted,
       bodyweightEntries: weighIns.deleted,
+      exerciseNotes: notes.deleted,
     },
   };
 }

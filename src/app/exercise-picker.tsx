@@ -1,18 +1,31 @@
 import { useMemo, useState } from "react";
 import type { Exercise } from "@/types";
-import { router, useLocalSearchParams } from "expo-router";
+import { Stack, router, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, SectionList, Text, View } from "react-native";
+import { PosePicture } from "@/components/pose-picture";
 import { Button, EmptyState, Input, Label } from "@/components/ui";
 import { groupExercises, recentExerciseIds } from "@/domain";
 import { useAppStore } from "@/store";
 import { getAccentPreset } from "@/theme";
 
 export default function ExercisePickerScreen() {
-  const { sessionId, templateId } = useLocalSearchParams<{
+  const { sessionId, templateId, swapSessionId, swapEntryId } = useLocalSearchParams<{
     sessionId?: string;
     templateId?: string;
+    swapSessionId?: string;
+    swapEntryId?: string;
   }>();
+  const swapSessionExercise = useAppStore((s) => s.swapSessionExercise);
+  // Swapping picks one exercise for today and replaces the one being swapped.
+  const swapping = swapSessionId !== undefined && swapEntryId !== undefined;
+  const swapFrom = useAppStore((s) =>
+    swapping
+      ? s.sessions
+          .find((x) => x.id === swapSessionId)
+          ?.exercises.find((e) => e.id === swapEntryId)
+      : undefined,
+  );
   const exercises = useAppStore((s) => s.exercises);
   const sessions = useAppStore((s) => s.sessions);
   const accentHex = getAccentPreset(useAppStore((s) => s.accentId)).hex;
@@ -22,27 +35,40 @@ export default function ExercisePickerScreen() {
   // Insertion order is the order the exercises land in the workout.
   const [picked, setPicked] = useState<string[]>([]);
 
+  const swapGroup = swapFrom
+    ? exercises.find((e) => e.id === swapFrom.exerciseId)?.muscleGroup
+    : undefined;
+
   const sections = useMemo(() => {
-    const groups = groupExercises(exercises, search).map((group) => ({
-      title: group.muscleGroup as string,
-      data: group.equipmentGroups,
-    }));
+    const groups = groupExercises(exercises, search)
+      .map((group) => ({
+        title: group.muscleGroup as string,
+        data: group.equipmentGroups,
+      }))
+      // A swap usually stays in the same muscle group, so that group comes first.
+      .sort((a, b) => Number(b.title === swapGroup) - Number(a.title === swapGroup));
     if (search.trim() !== "") return groups;
     const recent = recentExerciseIds(sessions)
       .map((id) => exercises.find((e) => e.id === id))
       .filter((e): e is Exercise => e !== undefined);
-    return recent.length === 0
+    return recent.length === 0 || swapping
       ? groups
       : [
           { title: "Recent", data: [{ equipment: "Recently used", exercises: recent }] },
           ...groups,
         ];
-  }, [exercises, sessions, search]);
+  }, [exercises, sessions, search, swapGroup, swapping]);
 
-  const toggle = (id: string) =>
+  const toggle = (id: string) => {
+    if (swapping) {
+      swapSessionExercise(swapSessionId, swapEntryId, id);
+      router.back();
+      return;
+    }
     setPicked((current) =>
       current.includes(id) ? current.filter((x) => x !== id) : [...current, id],
     );
+  };
 
   const addPicked = () => {
     if (picked.length === 0) return;
@@ -56,7 +82,13 @@ export default function ExercisePickerScreen() {
 
   return (
     <View className="flex-1 bg-zinc-950">
+      <Stack.Screen options={{ title: swapping ? "Swap exercise" : "Add exercise" }} />
       <View className="px-4 pb-2 pt-3">
+        {swapping && (
+          <Text className="mb-2 text-sm text-zinc-400">
+            Pick the exercise to do today. The routine day keeps its plan.
+          </Text>
+        )}
         <Input
           value={search}
           onChangeText={setSearch}
@@ -100,20 +132,23 @@ export default function ExercisePickerScreen() {
                 <Pressable
                   key={exercise.id}
                   onPress={() => toggle(exercise.id)}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: selected }}
+                  accessibilityRole={swapping ? "button" : "checkbox"}
+                  accessibilityState={swapping ? undefined : { checked: selected }}
                   className={`flex-row items-center gap-3 px-3 py-3 active:bg-white/[0.05] ${
                     selected ? "bg-white/[0.06]" : ""
                   } ${i > 0 ? "border-t border-white/[0.06]" : ""}`}
                 >
+                  <PosePicture exerciseId={exercise.id} size={36} />
                   <Text className="flex-1 text-base font-medium text-zinc-100">
                     {exercise.name}
                   </Text>
-                  <Ionicons
-                    name={selected ? "checkmark-circle" : "add"}
-                    size={selected ? 20 : 16}
-                    color={selected ? accentHex : "#52525b"}
-                  />
+                  {!swapping && (
+                    <Ionicons
+                      name={selected ? "checkmark-circle" : "add"}
+                      size={selected ? 20 : 16}
+                      color={selected ? accentHex : "#52525b"}
+                    />
+                  )}
                 </Pressable>
               );
             })}

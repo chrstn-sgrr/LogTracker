@@ -10,6 +10,8 @@ export function ExerciseCardHeader({
   onMoveUp,
   onMoveDown,
   onRemove,
+  onSwap,
+  swappedFrom,
 }: {
   exercise: Exercise | undefined;
   /** Name saved on the entry, shown when a deleted custom exercise no longer resolves. */
@@ -18,6 +20,10 @@ export function ExerciseCardHeader({
   onMoveUp?: (() => void) | null;
   onMoveDown?: (() => void) | null;
   onRemove?: () => void;
+  /** Shows a Swap for today link under the name. */
+  onSwap?: () => void;
+  /** Name of the planned exercise this one replaced for today. */
+  swappedFrom?: string;
 }) {
   const arrow = (
     icon: "chevron-up" | "chevron-down",
@@ -45,6 +51,22 @@ export function ExerciseCardHeader({
       <View className="min-w-0 flex-1 gap-0.5">
         {exercise && <Label>{exercise.muscleGroup}</Label>}
         <Title>{exercise?.name ?? fallbackName ?? "Unknown exercise"}</Title>
+        {swappedFrom && (
+          <Text className="text-xs text-amber-400">
+            Swapped from {swappedFrom} · today only
+          </Text>
+        )}
+        {onSwap && (
+          <Pressable
+            onPress={onSwap}
+            accessibilityRole="button"
+            accessibilityLabel="Swap exercise for today"
+            className="mt-1 flex-row items-center gap-1 self-start py-1.5 active:opacity-60"
+          >
+            <Ionicons name="swap-horizontal" size={14} color="#a1a1aa" />
+            <Text className="text-xs font-semibold text-zinc-400">Swap for today</Text>
+          </Pressable>
+        )}
       </View>
       <View className="-mr-2 -mt-1.5 flex-row items-center">
         {arrow("chevron-up", "Move exercise up", onMoveUp)}

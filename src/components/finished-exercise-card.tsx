@@ -1,15 +1,15 @@
 import { Text, TextInput, View } from "react-native";
 import type { RecordKind } from "@/progress";
-import type { Exercise, SessionExercise, SetEntry } from "@/types";
-import { formatSetLoad, isBodyweightExercise, workingSetNumbers } from "@/domain";
+import type { Exercise, SessionExercise, SetEntry, SetValuePatch } from "@/types";
+import { formatSetLoad, formatSetSummary, workingSetNumbers } from "@/domain";
+import { isTimedKind, setKindOf } from "@/set-kinds";
 import { ExerciseCardHeader } from "@/components/exercise-card-header";
 import { rangeLabel } from "@/components/exercise-targets";
 import { EditableFinishedSetRow, FinishedSetRow } from "@/components/set-row";
 import { Button, Label, Muted } from "@/components/ui";
 
-export type FinishedSetPatch = Partial<
-  Pick<SetEntry, "weight" | "unit" | "reps" | "type" | "done">
->;
+export type FinishedSetPatch = SetValuePatch &
+  Partial<Pick<SetEntry, "type" | "done">>;
 
 /**
  * One exercise of a finished workout with last time's sets for comparison;
@@ -25,6 +25,7 @@ export function FinishedExerciseCard({
   onRemoveSet,
   onAddSet,
   onChangeNotes,
+  swappedFrom,
 }: {
   entry: SessionExercise;
   exercise: Exercise | undefined;
@@ -35,27 +36,37 @@ export function FinishedExerciseCard({
   onRemoveSet?: (setId: string) => void;
   onAddSet?: () => void;
   onChangeNotes?: (notes: string) => void;
+  /** Name of the planned exercise this one replaced for the day. */
+  swappedFrom?: string;
 }) {
-  const bodyweight = isBodyweightExercise(exercise);
+  const kind = setKindOf(exercise);
+  const bodyweight = kind === "bodyweight_reps";
   const setNumbers = workingSetNumbers(entry.sets);
   const brand = (entry.machineBrand ?? "").trim();
   const target = rangeLabel(entry.targetRepMin ?? 0, entry.targetRepMax ?? 0);
   return (
     <View className="rounded-2xl border border-line bg-surface p-4">
-      <ExerciseCardHeader exercise={exercise} fallbackName={entry.exerciseName} />
+      <ExerciseCardHeader
+        exercise={exercise}
+        fallbackName={entry.exerciseName}
+        swappedFrom={swappedFrom}
+      />
       {brand !== "" && <Muted className="mt-1">Brand: {brand}</Muted>}
-      {target && <Muted className="mt-2">Target: {target} reps</Muted>}
+      {target && !isTimedKind(kind) && (
+        <Muted className="mt-2">Target: {target} reps</Muted>
+      )}
 
       {prevPerformance && (
         <View className="mt-3 rounded-xl border border-line bg-inset p-3">
           <Label>Last time</Label>
           <Text className="mt-1.5 text-sm font-semibold text-zinc-400 tabular-nums">
             {prevPerformance.sets
-              .map(
-                (s) =>
-                  `${formatSetLoad(s.weight, s.unit, bodyweight)} × ${
-                    s.reps > 0 ? s.reps : (s.targetReps ?? s.reps)
-                  }`,
+              .map((s) =>
+                kind === "weight_reps" || kind === "bodyweight_reps"
+                  ? `${formatSetLoad(s.weight, s.unit, bodyweight)} × ${
+                      s.reps > 0 ? s.reps : (s.targetReps ?? s.reps)
+                    }`
+                  : formatSetSummary(s, kind),
               )
               .join("   ")}
           </Text>
@@ -71,7 +82,7 @@ export function FinishedExerciseCard({
               index={i}
               number={setNumbers[i]}
               records={recordBadges?.get(set.id)}
-              bodyweight={bodyweight}
+              kind={kind}
               onChange={(patch) => onChangeSet?.(set.id, patch)}
               onRemove={() => onRemoveSet?.(set.id)}
             />
@@ -82,7 +93,7 @@ export function FinishedExerciseCard({
               index={i}
               number={setNumbers[i]}
               records={recordBadges?.get(set.id)}
-              bodyweight={bodyweight}
+              kind={kind}
             />
           ),
         )}

@@ -1,8 +1,15 @@
 import { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import type { SetEntry, SetType, TemplateSet, Unit } from "@/types";
-import { formatSetLoad, setHighlights, weightInUnit } from "@/domain";
+import type { SetEntry, SetType, SetValuePatch, TemplateSet, Unit } from "@/types";
+import {
+  formatSetSummary,
+  kindHighlights,
+  setHighlights,
+  weightInUnit,
+} from "@/domain";
+import { formatSeconds, parseMetres, parseSeconds } from "@/set-kinds";
+import type { SetKind } from "@/set-kinds";
 import type { RepRange, SetHighlights, SetProgress } from "@/domain";
 import { IconButton } from "@/components/ui";
 import { SET_TYPE_OPTIONS, TypeSheet } from "@/components/exercise-sheets";
@@ -10,9 +17,24 @@ import { parseRepInput } from "@/components/exercise-targets";
 import { RecordBadges } from "@/components/record-badges";
 import type { RecordKind } from "@/progress";
 
-export type SetFieldPatch = Partial<
-  Pick<SetEntry, "weight" | "unit" | "reps" | "done" | "type" | "jointPain">
->;
+export type SetFieldPatch = SetValuePatch &
+  Partial<Pick<SetEntry, "done" | "type" | "jointPain">>;
+
+/** Column titles above a card's sets, in the order KindFields draws its boxes. */
+export function kindColumnLabels(kind: SetKind): [string, string | null] {
+  switch (kind) {
+    case "bodyweight_reps":
+      return ["Added", "Reps"];
+    case "assisted_bodyweight":
+      return ["Assist", "Reps"];
+    case "duration":
+      return ["Time", null];
+    case "distance_duration":
+      return ["Distance", "Time"];
+    default:
+      return ["Weight", "Reps"];
+  }
+}
 
 function setTypeBadge(type: SetType): string | null {
   switch (type) {
@@ -95,6 +117,7 @@ function WeightField({
   lockedUnit,
   tone = null,
   bodyweight = false,
+  noun,
   onChange,
 }: {
   weight: number;
@@ -104,6 +127,8 @@ function WeightField({
   tone?: SetProgress | null;
   /** The number is an added load, shown as +0 lb rather than 0 lb. */
   bodyweight?: boolean;
+  /** Spoken name of the box when it is not the weight, e.g. "Assistance". */
+  noun?: string;
   onChange: (weight: number, unit: Unit) => void;
 }) {
   const shownUnit = lockedUnit ?? unit;
@@ -144,7 +169,7 @@ function WeightField({
         keyboardType="decimal-pad"
         inputMode="decimal"
         returnKeyType="done"
-        accessibilityLabel={`${bodyweight ? "Added weight" : "Weight"} in ${shownUnit}`}
+        accessibilityLabel={`${noun ?? (bodyweight ? "Added weight" : "Weight")} in ${shownUnit}`}
       />
       {lockedUnit ? (
         <Text className="pr-2.5 text-sm font-semibold text-zinc-500">{shownUnit}</Text>
@@ -160,6 +185,180 @@ function WeightField({
         </Pressable>
       )}
     </View>
+  );
+}
+
+/** Seconds typed as "90" or "1:30"; the draft keeps what was typed until the value changes from outside. */
+function SecondsField({
+  seconds,
+  tone = null,
+  flex,
+  onChange,
+}: {
+  seconds: number;
+  tone?: SetProgress | null;
+  flex: string;
+  onChange: (seconds: number) => void;
+}) {
+  const [draft, setDraft] = useState({
+    text: seconds > 0 ? formatSeconds(seconds) : "",
+    forSeconds: seconds,
+  });
+  let text = draft.text;
+  if (draft.forSeconds !== seconds) {
+    if (parseSeconds(text) !== seconds) text = seconds > 0 ? formatSeconds(seconds) : "";
+    setDraft({ text, forSeconds: seconds });
+  }
+  return (
+    <TextInput
+      className={`h-12 min-w-0 ${flex} rounded-xl border px-2.5 text-base text-zinc-50 tabular-nums ${toneFace(tone)}`}
+      value={text}
+      onChangeText={(next) => {
+        const cleaned = next.replace(/[^0-9:]/g, "");
+        const parsed = parseSeconds(cleaned);
+        setDraft({ text: cleaned, forSeconds: parsed ?? draft.forSeconds });
+        if (parsed !== null) onChange(parsed);
+      }}
+      placeholder="0:00"
+      placeholderTextColor="#52525b"
+      keyboardType="numbers-and-punctuation"
+      inputMode="text"
+      returnKeyType="done"
+      accessibilityLabel="Time, seconds or minutes and seconds"
+    />
+  );
+}
+
+/** Metres typed as a whole number, with the unit shown inside the box. */
+function DistanceField({
+  metres,
+  tone = null,
+  onChange,
+}: {
+  metres: number;
+  tone?: SetProgress | null;
+  onChange: (metres: number) => void;
+}) {
+  const [draft, setDraft] = useState({
+    text: metres > 0 ? String(metres) : "",
+    forMetres: metres,
+  });
+  let text = draft.text;
+  if (draft.forMetres !== metres) {
+    if (parseMetres(text) !== metres) text = metres > 0 ? String(metres) : "";
+    setDraft({ text, forMetres: metres });
+  }
+  return (
+    <View
+      className={`h-12 min-w-0 flex-[1.4] flex-row items-center rounded-xl border ${toneFace(tone)}`}
+    >
+      <TextInput
+        className="h-full min-w-0 flex-1 px-2.5 text-base font-semibold text-zinc-50 tabular-nums"
+        value={text}
+        onChangeText={(next) => {
+          const cleaned = next.replace(/[^0-9]/g, "");
+          const parsed = parseMetres(cleaned);
+          setDraft({ text: cleaned, forMetres: parsed ?? draft.forMetres });
+          if (parsed !== null) onChange(parsed);
+        }}
+        placeholder="0"
+        placeholderTextColor="#52525b"
+        keyboardType="number-pad"
+        inputMode="numeric"
+        returnKeyType="done"
+        accessibilityLabel="Distance in metres"
+      />
+      <Text className="pr-2.5 text-sm font-semibold text-zinc-500">m</Text>
+    </View>
+  );
+}
+
+/** The value boxes of one set, by kind: weight and reps, assistance and reps, time, or distance and time. */
+function KindFields({
+  kind,
+  set,
+  highlights,
+  lockedUnit,
+  onChange,
+}: {
+  kind: SetKind;
+  set: Pick<SetEntry, "weight" | "unit" | "reps" | "seconds" | "distanceM" | "assistance" | "targetReps">;
+  highlights?: SetHighlights;
+  lockedUnit?: Unit;
+  onChange: (patch: SetValuePatch) => void;
+}) {
+  const first = highlights?.weight ?? null;
+  const second = highlights?.reps ?? null;
+  if (kind === "duration") {
+    return (
+      <SecondsField
+        seconds={set.seconds ?? 0}
+        tone={first}
+        flex="flex-[2.4]"
+        onChange={(seconds) => onChange({ seconds })}
+      />
+    );
+  }
+  if (kind === "distance_duration") {
+    return (
+      <>
+        <DistanceField
+          metres={set.distanceM ?? 0}
+          tone={first}
+          onChange={(distanceM) => onChange({ distanceM })}
+        />
+        <SecondsField
+          seconds={set.seconds ?? 0}
+          tone={second}
+          flex="flex-1"
+          onChange={(seconds) => onChange({ seconds })}
+        />
+      </>
+    );
+  }
+  return (
+    <>
+      <WeightField
+        weight={kind === "assisted_bodyweight" ? (set.assistance ?? 0) : set.weight}
+        unit={set.unit}
+        lockedUnit={lockedUnit}
+        tone={first}
+        bodyweight={kind === "bodyweight_reps"}
+        noun={kind === "assisted_bodyweight" ? "Assistance" : undefined}
+        onChange={(value, unit) =>
+          onChange(
+            kind === "assisted_bodyweight"
+              ? { assistance: value, unit }
+              : { weight: value, unit },
+          )
+        }
+      />
+      <RepsField set={set} tone={second} onChange={onChange} />
+    </>
+  );
+}
+
+function RepsField({
+  set,
+  tone,
+  onChange,
+}: {
+  set: Pick<SetEntry, "reps" | "targetReps">;
+  tone: SetProgress | null;
+  onChange: (patch: SetValuePatch) => void;
+}) {
+  return (
+    <TextInput
+      className={`h-12 min-w-0 flex-1 rounded-xl border px-2.5 text-base text-zinc-50 tabular-nums ${toneFace(tone)}`}
+      value={set.reps > 0 ? String(set.reps) : ""}
+      onChangeText={(text) => onChange({ reps: parseRepInput(text) })}
+      placeholder={set.targetReps ?? "reps"}
+      placeholderTextColor="#52525b"
+      keyboardType="number-pad"
+      inputMode="numeric"
+      returnKeyType="done"
+      accessibilityLabel="Reps"
+    />
   );
 }
 
@@ -210,13 +409,27 @@ function rowBorder(index: number): string {
   return index > 0 ? "border-t border-zinc-800/60" : "";
 }
 
-/** A set being logged: weight, reps, joint pain flag, done and remove. */
+/** What tapping "Prev" copies into the set: the values this kind logs. */
+function prevPatch(prev: SetEntry, kind: SetKind): SetValuePatch {
+  switch (kind) {
+    case "assisted_bodyweight":
+      return { assistance: prev.assistance ?? 0, unit: prev.unit, reps: prev.reps };
+    case "duration":
+      return { seconds: prev.seconds ?? 0 };
+    case "distance_duration":
+      return { distanceM: prev.distanceM ?? 0, seconds: prev.seconds ?? 0 };
+    default:
+      return { weight: prev.weight, unit: prev.unit, reps: prev.reps };
+  }
+}
+
+/** A set being logged: its value boxes, joint pain flag, done and remove. */
 export function LiveSetRow({
   set,
   index,
   number,
   prevSet,
-  bodyweight = false,
+  kind = "weight_reps",
   records,
   range,
   onChange,
@@ -227,7 +440,7 @@ export function LiveSetRow({
   /** 1-based position among non-warmup sets; null for warmups. */
   number: number | null;
   prevSet: SetEntry | null;
-  bodyweight?: boolean;
+  kind?: SetKind;
   /** The exercise's rep range, which sets the highlight for a planned weight jump. */
   range?: RepRange;
   /** Records this set beat. */
@@ -236,7 +449,9 @@ export function LiveSetRow({
   onRemove: () => void;
 }) {
   const highlights: SetHighlights = prevSet
-    ? setHighlights(set, prevSet, bodyweight, range)
+    ? kind === "weight_reps" || kind === "bodyweight_reps"
+      ? setHighlights(set, prevSet, kind === "bodyweight_reps", range)
+      : kindHighlights(set, prevSet, kind)
     : { weight: null, reps: null };
   return (
     <>
@@ -246,24 +461,7 @@ export function LiveSetRow({
           number={number}
           onChange={(type) => onChange({ type })}
         />
-        <WeightField
-          weight={set.weight}
-          unit={set.unit}
-          tone={highlights.weight}
-          bodyweight={bodyweight}
-          onChange={(weight, unit) => onChange({ weight, unit })}
-        />
-        <TextInput
-          className={`h-12 min-w-0 flex-1 rounded-xl border px-2.5 text-base text-zinc-50 tabular-nums ${toneFace(highlights.reps)}`}
-          value={set.reps > 0 ? String(set.reps) : ""}
-          onChangeText={(text) => onChange({ reps: parseRepInput(text) })}
-          placeholder={set.targetReps ?? "reps"}
-          placeholderTextColor="#52525b"
-          keyboardType="number-pad"
-          inputMode="numeric"
-          returnKeyType="done"
-          accessibilityLabel="Reps"
-        />
+        <KindFields kind={kind} set={set} highlights={highlights} onChange={onChange} />
         <Pressable
           onPress={() => onChange({ jointPain: !set.jointPain })}
           accessibilityRole="button"
@@ -299,18 +497,12 @@ export function LiveSetRow({
       )}
       {prevSet && (
         <Pressable
-          onPress={() =>
-            onChange({
-              weight: prevSet.weight,
-              unit: prevSet.unit,
-              reps: prevSet.reps,
-            })
-          }
+          onPress={() => onChange(prevPatch(prevSet, kind))}
           className="mb-1 ml-9 flex-row items-baseline gap-1 active:opacity-60"
         >
           <Text className="text-xs text-zinc-500">Prev</Text>
           <Text className="text-xs font-semibold text-zinc-300 tabular-nums">
-            {formatSetLoad(prevSet.weight, prevSet.unit, bodyweight)} × {prevSet.reps}
+            {formatSetSummary(prevSet, kind)}
           </Text>
         </Pressable>
       )}
@@ -318,13 +510,13 @@ export function LiveSetRow({
   );
 }
 
-/** A routine-day set: a planned weight and type, no reps or done. */
+/** A routine-day set: the planned value boxes and type, no reps or done. */
 export function RoutineSetRow({
   set,
   index,
   number,
   unit,
-  bodyweight = false,
+  kind = "weight_reps",
   onChange,
   onRemove,
 }: {
@@ -333,8 +525,12 @@ export function RoutineSetRow({
   number: number | null;
   /** The Settings unit the routine editor is locked to. */
   unit: Unit;
-  bodyweight?: boolean;
-  onChange: (patch: Partial<Pick<TemplateSet, "weight" | "unit" | "type">>) => void;
+  kind?: SetKind;
+  onChange: (
+    patch: Partial<
+      Pick<TemplateSet, "weight" | "unit" | "type" | "seconds" | "distanceM" | "assistance">
+    >,
+  ) => void;
   onRemove: () => void;
 }) {
   return (
@@ -344,13 +540,29 @@ export function RoutineSetRow({
         number={number}
         onChange={(type) => onChange({ type })}
       />
-      <WeightField
-        weight={set.weight}
-        unit={set.unit}
-        lockedUnit={unit}
-        bodyweight={bodyweight}
-        onChange={(weight, nextUnit) => onChange({ weight, unit: nextUnit })}
-      />
+      {kind === "duration" || kind === "distance_duration" ? (
+        <KindFields
+          kind={kind}
+          set={{ ...set, reps: 0 }}
+          lockedUnit={unit}
+          onChange={onChange}
+        />
+      ) : (
+        <WeightField
+          weight={kind === "assisted_bodyweight" ? (set.assistance ?? 0) : set.weight}
+          unit={set.unit}
+          lockedUnit={unit}
+          bodyweight={kind === "bodyweight_reps"}
+          noun={kind === "assisted_bodyweight" ? "Assistance" : undefined}
+          onChange={(value, nextUnit) =>
+            onChange(
+              kind === "assisted_bodyweight"
+                ? { assistance: value, unit: nextUnit }
+                : { weight: value, unit: nextUnit },
+            )
+          }
+        />
+      )}
       <IconButton icon="close" size="sm" dim label="Remove set" onPress={onRemove} />
     </View>
   );
@@ -361,17 +573,25 @@ export function FinishedSetRow({
   set,
   index,
   number,
-  bodyweight = false,
+  kind = "weight_reps",
   records,
 }: {
   set: SetEntry;
   index: number;
   number: number | null;
-  bodyweight?: boolean;
+  kind?: SetKind;
   records?: RecordKind[];
 }) {
   const type: SetType = set.type ?? "working";
   const badge = setTypeBadge(type);
+  const parts =
+    kind === "weight_reps" || kind === "bodyweight_reps"
+      ? [
+          formatSetSummary({ ...set, reps: 0 }, kind).replace(/ × 0$/, ""),
+          "×",
+          String(set.reps > 0 ? set.reps : (set.targetReps ?? set.reps)),
+        ]
+      : [formatSetSummary(set, kind)];
   return (
     <View className={`flex-row items-center justify-between py-3 ${rowBorder(index)}`}>
       <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-x-3 gap-y-1">
@@ -382,13 +602,18 @@ export function FinishedSetRow({
         >
           {badge ?? number}
         </Text>
-        <Text className="text-base font-semibold tabular-nums text-zinc-100">
-          {formatSetLoad(set.weight, set.unit, bodyweight)}
-        </Text>
-        <Text className="text-sm text-zinc-600">×</Text>
-        <Text className="text-base font-semibold tabular-nums text-zinc-100">
-          {set.reps > 0 ? set.reps : (set.targetReps ?? set.reps)}
-        </Text>
+        {parts.map((part, i) => (
+          <Text
+            key={i}
+            className={
+              part === "×"
+                ? "text-sm text-zinc-600"
+                : "text-base font-semibold tabular-nums text-zinc-100"
+            }
+          >
+            {part}
+          </Text>
+        ))}
         <RecordBadges kinds={records} />
       </View>
       <Text
@@ -402,13 +627,13 @@ export function FinishedSetRow({
   );
 }
 
-/** A saved set being corrected: type, weight, reps and the done tick are editable, and it can be removed. */
+/** A saved set being corrected: type, values and the done tick are editable, and it can be removed. */
 export function EditableFinishedSetRow({
   set,
   index,
   number,
   records,
-  bodyweight = false,
+  kind = "weight_reps",
   onChange,
   onRemove,
 }: {
@@ -416,10 +641,8 @@ export function EditableFinishedSetRow({
   index: number;
   number: number | null;
   records?: RecordKind[];
-  bodyweight?: boolean;
-  onChange: (
-    patch: Partial<Pick<SetEntry, "weight" | "unit" | "reps" | "type" | "done">>,
-  ) => void;
+  kind?: SetKind;
+  onChange: (patch: SetValuePatch & Partial<Pick<SetEntry, "type" | "done">>) => void;
   onRemove: () => void;
 }) {
   return (
@@ -430,23 +653,7 @@ export function EditableFinishedSetRow({
           number={number}
           onChange={(type) => onChange({ type })}
         />
-        <WeightField
-          weight={set.weight}
-          unit={set.unit}
-          bodyweight={bodyweight}
-          onChange={(weight, unit) => onChange({ weight, unit })}
-        />
-        <TextInput
-          className="h-12 min-w-0 flex-1 rounded-xl border border-line bg-inset px-2.5 text-base text-zinc-50 tabular-nums"
-          value={set.reps > 0 ? String(set.reps) : ""}
-          onChangeText={(text) => onChange({ reps: parseRepInput(text) })}
-          placeholder={set.targetReps ?? "reps"}
-          placeholderTextColor="#52525b"
-          keyboardType="number-pad"
-          inputMode="numeric"
-          returnKeyType="done"
-          accessibilityLabel="Reps"
-        />
+        <KindFields kind={kind} set={set} onChange={onChange} />
         <IconButton
           icon="checkmark"
           size="sm"

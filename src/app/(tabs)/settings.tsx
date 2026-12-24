@@ -353,8 +353,26 @@ export default function SettingsScreen() {
             Exercise library metadata via the open-source Workout Guide
             package (@bryllim/workout-guide, MIT).
           </Muted>
+          <Muted className="mt-2">
+            Exercise pose pictures: Workout Guide by Bryl Lim, licensed CC BY-SA
+            4.0. Many are adaptations of Everkinetic artwork, also CC BY-SA 4.0,
+            placed on a transparent 512 × 512 canvas and recolored for
+            monochrome display. They are shared under the same license.
+          </Muted>
           <Pressable
             className="mt-2 flex-row items-center justify-between py-1 active:opacity-60"
+            accessibilityRole="link"
+            onPress={() =>
+              Linking.openURL("https://creativecommons.org/licenses/by-sa/4.0/")
+            }
+          >
+            <Text className="text-sm font-semibold text-zinc-100">
+              CC BY-SA 4.0 license
+            </Text>
+            <Ionicons name="chevron-forward" size={16} color="#52525b" />
+          </Pressable>
+          <Pressable
+            className="flex-row items-center justify-between py-1 active:opacity-60"
             onPress={() => Linking.openURL("https://github.com/everkinetic/data")}
           >
             <Text className="text-sm font-semibold text-zinc-100">

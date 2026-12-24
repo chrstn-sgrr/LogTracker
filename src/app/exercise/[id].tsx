@@ -10,19 +10,32 @@ import {
   LoadingState,
   Muted,
   NameDialog,
+  Segmented,
   SectionLabel,
   Title,
 } from "@/components/ui";
+import { PosePicture } from "@/components/pose-picture";
 import { ProgressChart } from "@/components/progress-chart";
 import {
   convertWeight,
   countSessionsUsing,
   formatSetLoad,
+  formatSetSummary,
   isBodyweightExercise,
   formatDateTime,
   formatWeight,
   normalizeBrand,
 } from "@/domain";
+import {
+  KIND_METRIC_LABELS,
+  formatKindMetric,
+  kindMetricsFor,
+  kindRecordStats,
+  kindSeries,
+  kindSessionRows,
+} from "@/kind-progress";
+import type { KindMetric } from "@/kind-progress";
+import { setKindOf } from "@/set-kinds";
 import {
   computeRecords,
   exerciseSessionRows,
@@ -60,6 +73,13 @@ function RecordStat({ label, value }: { label: string; value: string }) {
   );
 }
 
+const KIND_LOGS: Record<string, string> = {
+  bodyweight_reps: "Logs reps, plus any added weight",
+  assisted_bodyweight: "Logs reps with assistance; less is progress",
+  duration: "Logs time",
+  distance_duration: "Logs distance and time",
+};
+
 function deleteMessage(name: string, used: number): string {
   if (used === 0) return `Delete “${name}”?`;
   const workouts = `${used} ${used === 1 ? "workout" : "workouts"}`;
@@ -78,8 +98,23 @@ export default function ExerciseDetailScreen() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [brandKey, setBrandKey] = useState<string | null>(null);
   const [pickedMetric, setPickedMetric] = useState<ChartMetric | null>(null);
+  const [pickedKindMetric, setPickedKindMetric] = useState<KindMetric | null>(null);
 
+  const kind = setKindOf(exercise);
+  // Assisted, timed and distance exercises have their own records and history.
+  const weightBased = kind === "weight_reps" || kind === "bodyweight_reps";
   const bodyweight = isBodyweightExercise(exercise);
+  const kindRows = useMemo(
+    () => (weightBased ? [] : kindSessionRows(id, sessions, kind)),
+    [id, sessions, kind, weightBased],
+  );
+  const kindMetrics = kindMetricsFor(kind);
+  const kindMetric =
+    pickedKindMetric && kindMetrics.includes(pickedKindMetric)
+      ? pickedKindMetric
+      : kindMetrics[0];
+  const kindPoints = kindMetric ? kindSeries(kindRows, kindMetric, unit) : [];
+  const kindStats = kindRecordStats(kind, kindRows, unit);
   const rows = useMemo(
     () => exerciseSessionRows(id, sessions, unit, bodyweight),
     [id, sessions, unit, bodyweight],
@@ -122,13 +157,23 @@ export default function ExerciseDetailScreen() {
   return (
     <View className="flex-1 bg-zinc-950">
       <ScrollView contentContainerClassName="gap-4 p-4">
-        <View>
-          <Label>
-            {exercise.muscleGroup}
-            {exercise.isCustom ? " · custom" : ""}
-            {exercise.isMachine ? " · machine" : ""}
-          </Label>
-          <Title className="mt-1">{exercise.name}</Title>
+        <View className="flex-row items-center gap-4">
+          <PosePicture
+            exerciseId={exercise.id}
+            size={112}
+            label={`Pose picture for ${exercise.name}`}
+          />
+          <View className="min-w-0 flex-1">
+            <Label>
+              {exercise.muscleGroup}
+              {exercise.isCustom ? " · custom" : ""}
+              {exercise.isMachine ? " · machine" : ""}
+            </Label>
+            <Title className="mt-1">{exercise.name}</Title>
+            {kind !== "weight_reps" && (
+              <Muted className="mt-1">{KIND_LOGS[kind]}</Muted>
+            )}
+          </View>
         </View>
 
         {!exercise.isCustom && (
@@ -145,7 +190,15 @@ export default function ExerciseDetailScreen() {
         </Card>
         )}
 
-        {records && (
+        {kindStats.length > 0 && (
+          <View className="flex-row gap-2">
+            {kindStats.map((stat) => (
+              <RecordStat key={stat.label} label={stat.label} value={stat.value} />
+            ))}
+          </View>
+        )}
+
+        {weightBased && records && (
           <View className="flex-row gap-2">
             {bodyweight ? (
               records.mostReps && (
@@ -181,7 +234,7 @@ export default function ExerciseDetailScreen() {
           </View>
         )}
 
-        {!bodyweight && bests.some((b) => b.weight !== null) && (
+        {weightBased && !bodyweight && bests.some((b) => b.weight !== null) && (
           <Card>
             <Label>Best weight for reps</Label>
             <View className="mt-2">
@@ -214,7 +267,51 @@ export default function ExerciseDetailScreen() {
           </Card>
         )}
 
-        {group ? (
+        {!weightBased && kindRows.length > 0 ? (
+          <View className="gap-3">
+            {kindPoints.length > 1 && (
+              <Card>
+                <View className="flex-row flex-wrap gap-2">
+                  {kindMetrics.map((m) => (
+                    <Chip
+                      key={m}
+                      label={KIND_METRIC_LABELS[m]}
+                      selected={m === kindMetric}
+                      onPress={() => setPickedKindMetric(m)}
+                    />
+                  ))}
+                </View>
+                <View className="mt-3">
+                  <ProgressChart
+                    points={kindPoints}
+                    format={(value) => formatKindMetric(kindMetric, value, unit)}
+                  />
+                </View>
+              </Card>
+            )}
+            <SectionLabel>Past sessions</SectionLabel>
+            <View>
+              {kindRows.map((row, i) => (
+                <Pressable
+                  key={`${row.sessionId}-${i}`}
+                  onPress={() => router.push(`/session/${row.sessionId}`)}
+                  className={`rounded-lg px-1 py-3 active:bg-zinc-900 ${
+                    i > 0 ? "border-t border-white/[0.06]" : ""
+                  }`}
+                >
+                  <Text className="text-sm font-semibold text-zinc-50">
+                    {formatDateTime(row.at)}
+                  </Text>
+                  <Text className="mt-1 text-sm text-zinc-300 tabular-nums">
+                    {row.sets.map((s) => formatSetSummary(s, kind)).join("   ")}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ) : !weightBased ? (
+          <Muted>No finished sessions with this exercise yet.</Muted>
+        ) : group ? (
           <View className="gap-3">
             {brandGroups.length > 1 && (
               <View className="flex-row flex-wrap gap-2">
@@ -306,6 +403,22 @@ export default function ExerciseDetailScreen() {
                   />
                 ))}
               </View>
+            </View>
+            <View>
+              <Label>Logs</Label>
+              <Segmented
+                options={["Weight", "Bodyweight"] as const}
+                value={exercise.exerciseType === "bodyweight_reps" ? "Bodyweight" : "Weight"}
+                onChange={(value) =>
+                  updateCustomExercise(exercise.id, {
+                    exerciseType: value === "Bodyweight" ? "bodyweight_reps" : "weight_reps",
+                  })
+                }
+                className="mt-2"
+              />
+              <Muted className="mt-2">
+                Bodyweight sets log reps, plus any weight you add.
+              </Muted>
             </View>
             <View className="flex-row gap-2">
               <Button

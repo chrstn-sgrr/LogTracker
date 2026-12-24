@@ -19,7 +19,6 @@ import {
   DEFAULT_REST_SECONDS,
   bodyweightExerciseIds,
   exerciseRecommendation,
-  isBodyweightExercise,
   formatElapsed,
   formatWeight,
   lastPerformanceFor,
@@ -31,6 +30,7 @@ import {
   sessionVolume,
 } from "@/domain";
 import type { RecommendationAction } from "@/domain";
+import { setKindOf } from "@/set-kinds";
 import { setDoneHaptic } from "@/rest-alerts";
 import { sessionRecordBadges } from "@/progress";
 import { useAppStore, useStoreHydrated } from "@/store";
@@ -143,7 +143,7 @@ export default function WorkoutScreen() {
         muscleGroup: exercise?.muscleGroup,
         readiness,
         unit,
-        bodyweight: isBodyweightExercise(exercise),
+        kind: setKindOf(exercise),
       }),
     };
   });
@@ -158,7 +158,8 @@ export default function WorkoutScreen() {
       action,
       previousEntry,
       exerciseById(entry.exerciseId)?.muscleGroup,
-      isBodyweightExercise(exerciseById(entry.exerciseId)),
+      false,
+      setKindOf(exerciseById(entry.exerciseId)),
     );
     for (const { setId, patch } of updates) {
       updateSet(session.id, entry.id, setId, patch);
@@ -275,6 +276,16 @@ export default function WorkoutScreen() {
               onAddSet={(type) => addSet(session.id, entry.id, type)}
               onRemoveExercise={() =>
                 removeExerciseFromSession(session.id, entry.id)
+              }
+              onSwap={() =>
+                router.push(
+                  `/exercise-picker?swapSessionId=${session.id}&swapEntryId=${entry.id}`,
+                )
+              }
+              swappedFrom={
+                entry.swappedFromExerciseId
+                  ? (exerciseById(entry.swappedFromExerciseId)?.name ?? "planned exercise")
+                  : undefined
               }
               recordBadges={recordBadges}
             />

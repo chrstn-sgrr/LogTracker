@@ -245,6 +245,19 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     "equipment": "Bodyweight"
   },
   {
+    "slug": "seal-jack",
+    "name": "Seal Jack",
+    "muscleGroup": "chest",
+    "primaryMuscle": "Chest",
+    "secondaryMuscles": [
+      "Shoulders",
+      "Legs",
+      "Cardio"
+    ],
+    "exerciseType": "duration",
+    "equipment": "Bodyweight"
+  },
+  {
     "slug": "smith-machine-bench-press",
     "name": "Smith Machine Bench Press",
     "muscleGroup": "chest",
@@ -305,6 +318,30 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     ],
     "exerciseType": "bodyweight_reps",
     "equipment": "Bodyweight"
+  },
+  {
+    "slug": "active-hang",
+    "name": "Active Hang",
+    "muscleGroup": "back",
+    "primaryMuscle": "Lats",
+    "secondaryMuscles": [
+      "Upper Back",
+      "Forearms",
+      "Core"
+    ],
+    "exerciseType": "duration",
+    "equipment": "Pull-up Bar"
+  },
+  {
+    "slug": "assisted-pull-up",
+    "name": "Assisted Pull-up",
+    "muscleGroup": "back",
+    "primaryMuscle": "Lats",
+    "secondaryMuscles": [
+      "Biceps"
+    ],
+    "exerciseType": "assisted_bodyweight",
+    "equipment": "Machine"
   },
   {
     "slug": "back-extension",
@@ -642,6 +679,18 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     "equipment": "Bodyweight"
   },
   {
+    "slug": "rowing",
+    "name": "Rowing",
+    "muscleGroup": "back",
+    "primaryMuscle": "Back",
+    "secondaryMuscles": [
+      "Legs",
+      "Cardio"
+    ],
+    "exerciseType": "distance_duration",
+    "equipment": "Cardio"
+  },
+  {
     "slug": "scapular-pull-up",
     "name": "Scapular Pull-up",
     "muscleGroup": "back",
@@ -692,6 +741,19 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     "equipment": "Cable"
   },
   {
+    "slug": "skierg",
+    "name": "SkiErg",
+    "muscleGroup": "back",
+    "primaryMuscle": "Back",
+    "secondaryMuscles": [
+      "Triceps",
+      "Core",
+      "Cardio"
+    ],
+    "exerciseType": "distance_duration",
+    "equipment": "Cardio"
+  },
+  {
     "slug": "straight-arm-pulldown",
     "name": "Straight-Arm Pulldown",
     "muscleGroup": "back",
@@ -714,6 +776,31 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     ],
     "exerciseType": "bodyweight_reps",
     "equipment": "Bodyweight"
+  },
+  {
+    "slug": "superman-hold",
+    "name": "Superman Hold",
+    "muscleGroup": "back",
+    "primaryMuscle": "Lower Back",
+    "secondaryMuscles": [
+      "Glutes",
+      "Upper Back",
+      "Hamstrings"
+    ],
+    "exerciseType": "duration",
+    "equipment": "Bodyweight"
+  },
+  {
+    "slug": "swimming",
+    "name": "Swimming",
+    "muscleGroup": "back",
+    "primaryMuscle": "Back",
+    "secondaryMuscles": [
+      "Shoulders",
+      "Cardio"
+    ],
+    "exerciseType": "distance_duration",
+    "equipment": "Cardio"
   },
   {
     "slug": "t-bar-row",
@@ -774,6 +861,18 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     ],
     "exerciseType": "weight_reps",
     "equipment": "Cable"
+  },
+  {
+    "slug": "assault-bike",
+    "name": "Assault Bike",
+    "muscleGroup": "legs",
+    "primaryMuscle": "Legs",
+    "secondaryMuscles": [
+      "Cardio",
+      "Shoulders"
+    ],
+    "exerciseType": "distance_duration",
+    "equipment": "Cardio"
   },
   {
     "slug": "assisted-pistol-squat",
@@ -1084,6 +1183,17 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     "equipment": "Bodyweight"
   },
   {
+    "slug": "cycling",
+    "name": "Cycling",
+    "muscleGroup": "legs",
+    "primaryMuscle": "Legs",
+    "secondaryMuscles": [
+      "Cardio"
+    ],
+    "exerciseType": "distance_duration",
+    "equipment": "Cardio"
+  },
+  {
     "slug": "deadlift",
     "name": "Deadlift",
     "muscleGroup": "legs",
@@ -1215,6 +1325,29 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     ],
     "exerciseType": "weight_reps",
     "equipment": "Dumbbell"
+  },
+  {
+    "slug": "elliptical",
+    "name": "Elliptical",
+    "muscleGroup": "legs",
+    "primaryMuscle": "Legs",
+    "secondaryMuscles": [
+      "Cardio"
+    ],
+    "exerciseType": "duration",
+    "equipment": "Cardio"
+  },
+  {
+    "slug": "fast-feet",
+    "name": "Fast Feet",
+    "muscleGroup": "legs",
+    "primaryMuscle": "Calves",
+    "secondaryMuscles": [
+      "Legs",
+      "Cardio"
+    ],
+    "exerciseType": "duration",
+    "equipment": "Bodyweight"
   },
   {
     "slug": "fire-hydrant",
@@ -1358,6 +1491,30 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     "equipment": "Dumbbell"
   },
   {
+    "slug": "high-knees",
+    "name": "High Knees",
+    "muscleGroup": "legs",
+    "primaryMuscle": "Legs",
+    "secondaryMuscles": [
+      "Core",
+      "Cardio"
+    ],
+    "exerciseType": "duration",
+    "equipment": "Bodyweight"
+  },
+  {
+    "slug": "hiking",
+    "name": "Hiking",
+    "muscleGroup": "legs",
+    "primaryMuscle": "Legs",
+    "secondaryMuscles": [
+      "Glutes",
+      "Cardio"
+    ],
+    "exerciseType": "distance_duration",
+    "equipment": "Cardio"
+  },
+  {
     "slug": "hip-abduction-machine",
     "name": "Hip Abduction Machine",
     "muscleGroup": "legs",
@@ -1403,6 +1560,18 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     "equipment": "Barbell"
   },
   {
+    "slug": "jump-rope",
+    "name": "Jump Rope",
+    "muscleGroup": "legs",
+    "primaryMuscle": "Calves",
+    "secondaryMuscles": [
+      "Cardio",
+      "Shoulders"
+    ],
+    "exerciseType": "duration",
+    "equipment": "Cardio"
+  },
+  {
     "slug": "jump-squat",
     "name": "Jump Squat",
     "muscleGroup": "legs",
@@ -1412,6 +1581,19 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
       "Calves"
     ],
     "exerciseType": "bodyweight_reps",
+    "equipment": "Bodyweight"
+  },
+  {
+    "slug": "jumping-jack",
+    "name": "Jumping Jack",
+    "muscleGroup": "legs",
+    "primaryMuscle": "Legs",
+    "secondaryMuscles": [
+      "Shoulders",
+      "Calves",
+      "Cardio"
+    ],
+    "exerciseType": "duration",
     "equipment": "Bodyweight"
   },
   {
@@ -1474,6 +1656,19 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
       "Core"
     ],
     "exerciseType": "bodyweight_reps",
+    "equipment": "Bodyweight"
+  },
+  {
+    "slug": "lateral-shuffle",
+    "name": "Lateral Shuffle",
+    "muscleGroup": "legs",
+    "primaryMuscle": "Legs",
+    "secondaryMuscles": [
+      "Glutes",
+      "Calves",
+      "Cardio"
+    ],
+    "exerciseType": "duration",
     "equipment": "Bodyweight"
   },
   {
@@ -1611,6 +1806,17 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     ],
     "exerciseType": "weight_reps",
     "equipment": "Barbell"
+  },
+  {
+    "slug": "running",
+    "name": "Running",
+    "muscleGroup": "legs",
+    "primaryMuscle": "Legs",
+    "secondaryMuscles": [
+      "Cardio"
+    ],
+    "exerciseType": "distance_duration",
+    "equipment": "Cardio"
   },
   {
     "slug": "seated-calf-raise",
@@ -1875,6 +2081,17 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     "equipment": "Stability Ball"
   },
   {
+    "slug": "stair-climber",
+    "name": "Stair Climber",
+    "muscleGroup": "legs",
+    "primaryMuscle": "Legs",
+    "secondaryMuscles": [
+      "Cardio"
+    ],
+    "exerciseType": "duration",
+    "equipment": "Cardio"
+  },
+  {
     "slug": "standing-calf-raise",
     "name": "Standing Calf Raise",
     "muscleGroup": "legs",
@@ -1944,6 +2161,29 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     "equipment": "Barbell"
   },
   {
+    "slug": "treadmill-incline-walk",
+    "name": "Treadmill Incline Walk",
+    "muscleGroup": "legs",
+    "primaryMuscle": "Legs",
+    "secondaryMuscles": [
+      "Glutes",
+      "Cardio"
+    ],
+    "exerciseType": "distance_duration",
+    "equipment": "Cardio"
+  },
+  {
+    "slug": "walking",
+    "name": "Walking",
+    "muscleGroup": "legs",
+    "primaryMuscle": "Legs",
+    "secondaryMuscles": [
+      "Cardio"
+    ],
+    "exerciseType": "distance_duration",
+    "equipment": "Cardio"
+  },
+  {
     "slug": "walking-lunge",
     "name": "Walking Lunge",
     "muscleGroup": "legs",
@@ -1956,6 +2196,18 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     "equipment": "Dumbbell"
   },
   {
+    "slug": "wall-sit",
+    "name": "Wall Sit",
+    "muscleGroup": "legs",
+    "primaryMuscle": "Quads",
+    "secondaryMuscles": [
+      "Glutes",
+      "Core"
+    ],
+    "exerciseType": "duration",
+    "equipment": "Bodyweight"
+  },
+  {
     "slug": "arnold-press",
     "name": "Arnold Press",
     "muscleGroup": "shoulders",
@@ -1965,6 +2217,18 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     ],
     "exerciseType": "weight_reps",
     "equipment": "Dumbbell"
+  },
+  {
+    "slug": "battle-ropes",
+    "name": "Battle Ropes",
+    "muscleGroup": "shoulders",
+    "primaryMuscle": "Shoulders",
+    "secondaryMuscles": [
+      "Core",
+      "Cardio"
+    ],
+    "exerciseType": "duration",
+    "equipment": "Cardio"
   },
   {
     "slug": "bent-over-rear-delt-raise",
@@ -2223,6 +2487,28 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     "equipment": "Wall"
   },
   {
+    "slug": "assisted-chin-up",
+    "name": "Assisted Chin-up",
+    "muscleGroup": "arms",
+    "primaryMuscle": "Biceps",
+    "secondaryMuscles": [
+      "Lats"
+    ],
+    "exerciseType": "assisted_bodyweight",
+    "equipment": "Machine"
+  },
+  {
+    "slug": "assisted-dip",
+    "name": "Assisted Dip",
+    "muscleGroup": "arms",
+    "primaryMuscle": "Triceps",
+    "secondaryMuscles": [
+      "Chest"
+    ],
+    "exerciseType": "assisted_bodyweight",
+    "equipment": "Machine"
+  },
+  {
     "slug": "bench-dip",
     "name": "Bench Dip",
     "muscleGroup": "arms",
@@ -2303,6 +2589,32 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     "equipment": "Dumbbell"
   },
   {
+    "slug": "crab-walk",
+    "name": "Crab Walk",
+    "muscleGroup": "arms",
+    "primaryMuscle": "Triceps",
+    "secondaryMuscles": [
+      "Glutes",
+      "Core",
+      "Shoulders"
+    ],
+    "exerciseType": "duration",
+    "equipment": "Bodyweight"
+  },
+  {
+    "slug": "dead-hang",
+    "name": "Dead Hang",
+    "muscleGroup": "arms",
+    "primaryMuscle": "Forearms",
+    "secondaryMuscles": [
+      "Lats",
+      "Shoulders",
+      "Core"
+    ],
+    "exerciseType": "duration",
+    "equipment": "Pull-up Bar"
+  },
+  {
     "slug": "diamond-push-up",
     "name": "Diamond Push-up",
     "muscleGroup": "arms",
@@ -2359,6 +2671,18 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     ],
     "exerciseType": "weight_reps",
     "equipment": "Barbell"
+  },
+  {
+    "slug": "farmer-carry",
+    "name": "Farmer Carry",
+    "muscleGroup": "arms",
+    "primaryMuscle": "Forearms",
+    "secondaryMuscles": [
+      "Upper Back",
+      "Core"
+    ],
+    "exerciseType": "distance_duration",
+    "equipment": "Dumbbell"
   },
   {
     "slug": "hammer-curl",
@@ -2603,6 +2927,31 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     "equipment": "Resistance Band"
   },
   {
+    "slug": "bear-crawl",
+    "name": "Bear Crawl",
+    "muscleGroup": "core",
+    "primaryMuscle": "Core",
+    "secondaryMuscles": [
+      "Shoulders",
+      "Quads",
+      "Cardio"
+    ],
+    "exerciseType": "duration",
+    "equipment": "Bodyweight"
+  },
+  {
+    "slug": "bear-plank",
+    "name": "Bear Plank",
+    "muscleGroup": "core",
+    "primaryMuscle": "Core",
+    "secondaryMuscles": [
+      "Quads",
+      "Shoulders"
+    ],
+    "exerciseType": "duration",
+    "equipment": "Bodyweight"
+  },
+  {
     "slug": "bicycle-crunch",
     "name": "Bicycle Crunch",
     "muscleGroup": "core",
@@ -2635,6 +2984,18 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     "equipment": "Cable"
   },
   {
+    "slug": "cable-pallof-hold",
+    "name": "Cable Pallof Hold",
+    "muscleGroup": "core",
+    "primaryMuscle": "Core",
+    "secondaryMuscles": [
+      "Glutes",
+      "Shoulders"
+    ],
+    "exerciseType": "duration",
+    "equipment": "Cable"
+  },
+  {
     "slug": "cable-woodchop",
     "name": "Cable Woodchop",
     "muscleGroup": "core",
@@ -2655,6 +3016,18 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     ],
     "exerciseType": "bodyweight_reps",
     "equipment": "Machine"
+  },
+  {
+    "slug": "copenhagen-plank",
+    "name": "Copenhagen Plank",
+    "muscleGroup": "core",
+    "primaryMuscle": "Core",
+    "secondaryMuscles": [
+      "Quads",
+      "Glutes"
+    ],
+    "exerciseType": "duration",
+    "equipment": "Bodyweight"
   },
   {
     "slug": "crunch",
@@ -2709,6 +3082,17 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     ],
     "exerciseType": "weight_reps",
     "equipment": "Dumbbell"
+  },
+  {
+    "slug": "flutter-kick",
+    "name": "Flutter Kick",
+    "muscleGroup": "core",
+    "primaryMuscle": "Core",
+    "secondaryMuscles": [
+      "Quads"
+    ],
+    "exerciseType": "duration",
+    "equipment": "Bodyweight"
   },
   {
     "slug": "half-burpee",
@@ -2767,6 +3151,17 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     "equipment": "Bodyweight"
   },
   {
+    "slug": "hollow-body-hold",
+    "name": "Hollow Body Hold",
+    "muscleGroup": "core",
+    "primaryMuscle": "Core",
+    "secondaryMuscles": [
+      "Quads"
+    ],
+    "exerciseType": "duration",
+    "equipment": "Bodyweight"
+  },
+  {
     "slug": "hollow-rock",
     "name": "Hollow Rock",
     "muscleGroup": "core",
@@ -2791,6 +3186,19 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     "equipment": "Bodyweight"
   },
   {
+    "slug": "l-sit-hold",
+    "name": "L-Sit Hold",
+    "muscleGroup": "core",
+    "primaryMuscle": "Core",
+    "secondaryMuscles": [
+      "Triceps",
+      "Quads",
+      "Shoulders"
+    ],
+    "exerciseType": "duration",
+    "equipment": "Bodyweight"
+  },
+  {
     "slug": "lying-leg-raise",
     "name": "Lying Leg Raise",
     "muscleGroup": "core",
@@ -2799,6 +3207,18 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
       "Quads"
     ],
     "exerciseType": "bodyweight_reps",
+    "equipment": "Bodyweight"
+  },
+  {
+    "slug": "mountain-climber",
+    "name": "Mountain Climber",
+    "muscleGroup": "core",
+    "primaryMuscle": "Core",
+    "secondaryMuscles": [
+      "Shoulders",
+      "Legs"
+    ],
+    "exerciseType": "duration",
     "equipment": "Bodyweight"
   },
   {
@@ -2811,6 +3231,29 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
     ],
     "exerciseType": "weight_reps",
     "equipment": "Cable"
+  },
+  {
+    "slug": "plank",
+    "name": "Plank",
+    "muscleGroup": "core",
+    "primaryMuscle": "Core",
+    "secondaryMuscles": [
+      "Shoulders"
+    ],
+    "exerciseType": "duration",
+    "equipment": "Bodyweight"
+  },
+  {
+    "slug": "plank-jack",
+    "name": "Plank Jack",
+    "muscleGroup": "core",
+    "primaryMuscle": "Core",
+    "secondaryMuscles": [
+      "Shoulders",
+      "Cardio"
+    ],
+    "exerciseType": "duration",
+    "equipment": "Bodyweight"
   },
   {
     "slug": "plank-shoulder-tap",
@@ -2866,6 +3309,17 @@ export const GUIDE_EXERCISES: GuideExercise[] = [
       "Quads"
     ],
     "exerciseType": "bodyweight_reps",
+    "equipment": "Bodyweight"
+  },
+  {
+    "slug": "side-plank",
+    "name": "Side Plank",
+    "muscleGroup": "core",
+    "primaryMuscle": "Core",
+    "secondaryMuscles": [
+      "Shoulders"
+    ],
+    "exerciseType": "duration",
     "equipment": "Bodyweight"
   },
   {

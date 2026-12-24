@@ -1,4 +1,6 @@
 import { MUSCLE_GROUPS } from "./types";
+import { formatDistance, formatSeconds, hasSetValues, isTimedKind } from "./set-kinds";
+import type { SetKind } from "./set-kinds";
 import type {
   Exercise,
   MuscleGroup,
@@ -187,6 +189,76 @@ function bodyweightHighlights(
   };
 }
 
+type KindedSet = Pick<
+  SetEntry,
+  "weight" | "unit" | "reps" | "type" | "seconds" | "distanceM" | "assistance"
+>;
+
+/** Gain of at least this share over last time is the strongest tier. */
+const BIG_GAIN = 0.1;
+
+function moreIsBetter(current: number, previous: number): SetProgress {
+  if (current >= previous * (1 + BIG_GAIN) - 1e-9 && current > previous) return "purple";
+  return current > previous ? "green" : "yellow";
+}
+
+function lessIsBetter(current: number, previous: number): SetProgress {
+  if (current <= previous * (1 - BIG_GAIN) + 1e-9 && current < previous) return "purple";
+  return current < previous ? "green" : "yellow";
+}
+
+/**
+ * Highlights for kinds that are not weight x reps. The two slots are the
+ * set's first and second box: assistance and reps for assisted sets, seconds
+ * alone (first box) for timed sets, distance and seconds for distance sets.
+ * Progress is less assistance, more reps, longer holds, further, or the same
+ * distance in less time.
+ */
+export function kindHighlights(
+  current: KindedSet,
+  previous: KindedSet,
+  kind: SetKind,
+): SetHighlights {
+  const none: SetHighlights = { weight: null, reps: null };
+  if (current.type === "warmup" || previous.type === "warmup") return none;
+  if (kind === "assisted_bodyweight") {
+    if (current.reps <= 0 || previous.reps <= 0) return none;
+    const assist = convertWeight(current.assistance ?? 0, current.unit, previous.unit);
+    const before = previous.assistance ?? 0;
+    const assistChanged = Math.abs(assist - before) > 1e-6;
+    const gained = current.reps - previous.reps;
+    const repsTier: SetProgress =
+      gained >= 2 ? "purple" : gained === 1 ? "green" : "yellow";
+    if (!assistChanged && gained === 0) return { weight: "yellow", reps: "yellow" };
+    return {
+      weight: assistChanged ? (assist < before ? "green" : "yellow") : null,
+      reps: gained !== 0 ? repsTier : null,
+    };
+  }
+  if (kind === "duration") {
+    const seconds = current.seconds ?? 0;
+    const before = previous.seconds ?? 0;
+    if (seconds <= 0 || before <= 0) return none;
+    return { weight: moreIsBetter(seconds, before), reps: null };
+  }
+  if (kind === "distance_duration") {
+    const metres = current.distanceM ?? 0;
+    const beforeMetres = previous.distanceM ?? 0;
+    const seconds = current.seconds ?? 0;
+    const beforeSeconds = previous.seconds ?? 0;
+    const distance =
+      metres > 0 && beforeMetres > 0 ? moreIsBetter(metres, beforeMetres) : null;
+    let time: SetProgress | null = null;
+    if (seconds > 0 && beforeSeconds > 0 && metres > 0 && beforeMetres > 0) {
+      // A longer time over a longer distance is no regression, so only the
+      // same or a shorter distance is compared on time.
+      if (metres <= beforeMetres + 1e-6) time = lessIsBetter(seconds, beforeSeconds);
+    }
+    return { weight: distance, reps: time };
+  }
+  return none;
+}
+
 /**
  * Pairs the set at `index` with the previous session's set of the same kind
  * (warmup vs working) and order, so warmups don't shift working comparisons.
@@ -218,9 +290,9 @@ export function workingSetNumbers(
   return sets.map((s) => (s.type === "warmup" ? null : next++));
 }
 
-/** True when removing the exercise would lose a done set or a typed rep count. */
+/** True when removing the exercise would lose a done set or a typed rep, time or distance. */
 export function hasLoggedSets(entry: Pick<SessionExercise, "sets">): boolean {
-  return entry.sets.some((s) => s.done || s.reps > 0);
+  return entry.sets.some((s) => s.done || hasSetValues(s));
 }
 
 export type RoutineDayAction = "continue" | "start" | "blocked";
@@ -266,6 +338,29 @@ export function formatSetLoad(
 ): string {
   const text = formatWeight(Math.max(weight, 0), unit);
   return bodyweight ? `+${text}` : text;
+}
+
+/** One set as text for lists: "135 lb × 8", "+10 lb × 6", "20 lb assist × 8", "1:30", "5 km in 28:30". */
+export function formatSetSummary(
+  set: KindedSet,
+  kind: SetKind,
+): string {
+  switch (kind) {
+    case "bodyweight_reps":
+      return `${formatSetLoad(set.weight, set.unit, true)} × ${set.reps}`;
+    case "assisted_bodyweight":
+      return `${(set.assistance ?? 0) > 0 ? `${formatWeight(set.assistance ?? 0, set.unit)} assist` : "Unassisted"} × ${set.reps}`;
+    case "duration":
+      return formatSeconds(set.seconds ?? 0);
+    case "distance_duration": {
+      const parts: string[] = [];
+      if ((set.distanceM ?? 0) > 0) parts.push(formatDistance(set.distanceM ?? 0));
+      if ((set.seconds ?? 0) > 0) parts.push(formatSeconds(set.seconds ?? 0));
+      return parts.join(" in ") || "—";
+    }
+    default:
+      return `${formatWeight(set.weight, set.unit)} × ${set.reps}`;
+  }
 }
 
 export function formatWeight(weight: number, unit: Unit): string {
@@ -420,8 +515,10 @@ function hitProgressionTarget(
   beforePreviousEntry: SessionExercise | null,
   targetRepMin: number,
   targetRepMax: number,
-  bodyweight: boolean,
+  kind: SetKind,
 ): boolean {
+  // Bodyweight and assisted sets log reps with no load to reach.
+  const bodyweight = kind !== "weight_reps";
   const working = previousEntry.sets.filter((s) => s.type !== "warmup");
   if (
     working.length === 0 ||
@@ -445,7 +542,10 @@ function hitProgressionTarget(
     if (!prev || prev.reps <= 0 || (!bodyweight && prev.weight <= 0)) {
       return false;
     }
-    const highlights = setHighlights(set, prev, bodyweight);
+    const highlights =
+      kind === "assisted_bodyweight"
+        ? kindHighlights(set, prev, kind)
+        : setHighlights(set, prev, bodyweight);
     return (
       highlights.weight === "green" ||
       highlights.weight === "purple" ||
@@ -453,6 +553,35 @@ function hitProgressionTarget(
       highlights.reps === "purple"
     );
   });
+}
+
+function timedRecommendation(
+  previousEntry: SessionExercise,
+  kind: SetKind,
+): ExerciseRecommendation {
+  const working = previousEntry.sets.filter((s) => s.type !== "warmup");
+  const finished =
+    working.length > 0 &&
+    working.every((s) => s.done && ((s.seconds ?? 0) > 0 || (s.distanceM ?? 0) > 0));
+  if (!finished) {
+    return {
+      action: "maintain",
+      title: "Repeat last session",
+      detail: "Not every set was finished last time. Match it first.",
+    };
+  }
+  const longest = Math.max(...working.map((s) => s.seconds ?? 0));
+  const farthest = Math.max(...working.map((s) => s.distanceM ?? 0));
+  return {
+    action: "progress",
+    title: "Ready to progress",
+    detail:
+      kind === "duration"
+        ? `Every set was finished; your longest was ${formatSeconds(longest)}. Aim for a little longer.`
+        : farthest > 0
+          ? `Every set was finished; your farthest was ${formatDistance(farthest)}. Go further or faster.`
+          : `Every set was finished; your longest was ${formatSeconds(longest)}. Aim for a little longer.`,
+  };
 }
 
 /** Simple progression/adjustment advice for one exercise in the current session. */
@@ -464,6 +593,7 @@ export function exerciseRecommendation({
   readiness,
   unit,
   bodyweight = false,
+  kind: kindOverride,
 }: {
   currentEntry: SessionExercise;
   previousEntry: SessionExercise | null;
@@ -472,7 +602,12 @@ export function exerciseRecommendation({
   readiness: ReadinessCheckIn | null;
   unit: Unit;
   bodyweight?: boolean;
+  /** What the sets log; wins over `bodyweight` when given. */
+  kind?: SetKind;
 }): ExerciseRecommendation {
+  const kind: SetKind =
+    kindOverride ?? (bodyweight ? "bodyweight_reps" : "weight_reps");
+
   if (currentEntry.sets.some((s) => s.jointPain)) {
     return {
       action: "reduce",
@@ -513,6 +648,7 @@ export function exerciseRecommendation({
       detail: "Readiness is slightly reduced. Repeat last session's weights.",
     };
   }
+  if (isTimedKind(kind)) return timedRecommendation(previousEntry, kind);
   const targetRepMin =
     currentEntry.targetRepMin ?? previousEntry.targetRepMin ?? 0;
   const targetRepMax =
@@ -525,10 +661,25 @@ export function exerciseRecommendation({
       beforePreviousEntry,
       targetRepMin,
       targetRepMax,
-      bodyweight,
+      kind,
     )
   ) {
-    if (bodyweight) {
+    if (kind === "assisted_bodyweight") {
+      const lessAssistance = formatWeight(
+        progressionIncrement(muscleGroup, unit),
+        unit,
+      );
+      return {
+        action: "progress",
+        title: "Ready to progress",
+        detail: `${
+          goalReps > 0
+            ? "All working sets hit the target."
+            : "All working sets improved over the session before."
+        } Use ${lessAssistance} less assistance today.`,
+      };
+    }
+    if (bodyweight || kind === "bodyweight_reps") {
       return {
         action: "progress",
         title: "Ready to progress",
@@ -713,7 +864,7 @@ export function readinessSummary(readiness: ReadinessCheckIn): string {
 
 export interface SetPatch {
   setId: string;
-  patch: Partial<Pick<SetEntry, "weight" | "unit">>;
+  patch: Partial<Pick<SetEntry, "weight" | "unit" | "assistance">>;
 }
 
 export interface RecommendationChanges {
@@ -725,7 +876,9 @@ export interface RecommendationChanges {
 /**
  * The set edits that applying a recommendation makes to a workout card.
  * Warmups are never touched; sets with no weight borrow last time's
- * matching set, converted to the set's own unit.
+ * matching set, converted to the set's own unit. Assisted sets move their
+ * assistance instead, and progress means less of it. Timed and distance
+ * sets have no load to change, so only dropping a set applies.
  */
 export function recommendationChanges(
   entry: Pick<SessionExercise, "sets">,
@@ -733,33 +886,45 @@ export function recommendationChanges(
   previousEntry: Pick<SessionExercise, "sets"> | null,
   muscleGroup: MuscleGroup | undefined,
   bodyweight = false,
+  kind: SetKind = bodyweight ? "bodyweight_reps" : "weight_reps",
 ): RecommendationChanges {
   const none: RecommendationChanges = { updates: [], removeSetId: null };
   const working = entry.sets
     .map((set, index) => ({ set, index }))
     .filter(({ set }) => set.type !== "warmup");
+  const dropLast = working.length > 1 ? working[working.length - 1].set.id : null;
+  if (isTimedKind(kind)) {
+    return action === "reduce" ? { updates: [], removeSetId: dropLast } : none;
+  }
+  const assisted = kind === "assisted_bodyweight";
+  const loadOf = (set: SetEntry) => (assisted ? (set.assistance ?? 0) : set.weight);
+  const patchFor = (value: number, unit?: Unit): SetPatch["patch"] =>
+    assisted
+      ? { assistance: Math.max(0, value), ...(unit ? { unit } : {}) }
+      : { weight: value, ...(unit ? { unit } : {}) };
   // Advice is built on what was lifted last time; the set's own weight is
   // only the fallback when last time has no matching set.
-  const baseWeight = (set: SetEntry, index: number) => {
+  const baseLoad = (set: SetEntry, index: number) => {
     const prevSet = previousEntry
       ? matchingPrevSet(entry.sets, index, previousEntry.sets as SetEntry[])
       : null;
-    if (prevSet && prevSet.weight > 0) {
-      return convertWeight(prevSet.weight, prevSet.unit, set.unit);
+    if (prevSet && loadOf(prevSet) > 0) {
+      return convertWeight(loadOf(prevSet), prevSet.unit, set.unit);
     }
-    return set.weight;
+    return loadOf(set);
   };
 
   if (action === "progress") {
     // Bodyweight progress is more reps, which only the person can log.
-    if (!previousEntry || bodyweight) return none;
+    if (!previousEntry || kind === "bodyweight_reps" || bodyweight) return none;
     const updates: SetPatch[] = [];
     for (const { set, index } of working) {
-      const base = baseWeight(set, index);
+      const base = baseLoad(set, index);
       if (base > 0) {
+        const step = progressionIncrement(muscleGroup, set.unit);
         updates.push({
           setId: set.id,
-          patch: { weight: base + progressionIncrement(muscleGroup, set.unit) },
+          patch: patchFor(assisted ? base - step : base + step),
         });
       }
     }
@@ -776,10 +941,7 @@ export function recommendationChanges(
         previousEntry.sets as SetEntry[],
       );
       if (prevSet) {
-        updates.push({
-          setId: set.id,
-          patch: { weight: prevSet.weight, unit: prevSet.unit },
-        });
+        updates.push({ setId: set.id, patch: patchFor(loadOf(prevSet), prevSet.unit) });
       }
     }
     return { updates, removeSetId: null };
@@ -787,18 +949,16 @@ export function recommendationChanges(
 
   const updates: SetPatch[] = [];
   for (const { set, index } of working) {
-    const base = baseWeight(set, index);
+    const base = baseLoad(set, index);
     if (base > 0) {
+      // Easing off an assisted lift means more help, not less.
       updates.push({
         setId: set.id,
-        patch: { weight: roundWarmupWeight(base * 0.9, set.unit) },
+        patch: patchFor(roundWarmupWeight(base * (assisted ? 1.1 : 0.9), set.unit)),
       });
     }
   }
-  return {
-    updates,
-    removeSetId: working.length > 1 ? working[working.length - 1].set.id : null,
-  };
+  return { updates, removeSetId: dropLast };
 }
 
 /** Whether a recommendation can be applied: it needs last time's sets, except easing off. */
@@ -806,8 +966,17 @@ export function canApplyRecommendation(
   recommendation: ExerciseRecommendation,
   previousEntry: SessionExercise | null,
   bodyweight = false,
+  kind: SetKind = bodyweight ? "bodyweight_reps" : "weight_reps",
 ): boolean {
   if (bodyweight && recommendation.action === "progress") return false;
+  if (isTimedKind(kind) && recommendation.action !== "reduce") return false;
+  if (kind === "assisted_bodyweight" && recommendation.action === "progress") {
+    // Graduated off assistance: only more reps are left to aim for.
+    return (
+      previousEntry !== null &&
+      previousEntry.sets.some((s) => s.type !== "warmup" && (s.assistance ?? 0) > 0)
+    );
+  }
   return (
     recommendation.action !== null &&
     (previousEntry !== null || recommendation.action === "reduce")

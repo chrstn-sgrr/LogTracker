@@ -167,6 +167,7 @@ function heavyYear(): PersistedState {
     bodyweightEntries: [],
     folders: [],
     templateWorkouts: [],
+    exerciseNotes: [],
   };
 }
 

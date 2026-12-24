@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { router } from "expo-router";
 import { Pressable, SectionList, Text, View } from "react-native";
+import { PosePicture } from "@/components/pose-picture";
 import { Button, Chip, Input, Muted, SectionLabel } from "@/components/ui";
 import { exerciseEquipment } from "@/domain";
 import { MUSCLE_GROUPS } from "@/types";
@@ -97,7 +98,8 @@ function ExerciseRow({ exercise, first }: { exercise: Exercise; first: boolean }
       onPress={() => router.push(`/exercise/${exercise.id}`)}
       className={`py-3 active:opacity-60 ${first ? "" : "border-t border-white/[0.06]"}`}
     >
-      <View className="flex-row items-center justify-between gap-2">
+      <View className="flex-row items-center justify-between gap-3">
+        <PosePicture exerciseId={exercise.id} size={44} />
         <View className="flex-1">
           <Text className="text-base font-medium text-zinc-100">
             {exercise.name}
