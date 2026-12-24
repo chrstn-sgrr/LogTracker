@@ -92,6 +92,18 @@ const settingsSig = (state: SyncedState) =>
   JSON.stringify([state.unit, state.warmupScheme]);
 const DEFAULT_SETTINGS_SIG = JSON.stringify(["lb", DEFAULT_WARMUP_SCHEME]);
 
+/** Field by field: jsonb returns object keys in its own order, so serialized text differs. */
+function sameSteps(steps: WarmupStep[], raw: unknown): boolean {
+  return (
+    Array.isArray(raw) &&
+    raw.length === steps.length &&
+    raw.every(
+      (step, i) =>
+        step?.percent === steps[i].percent && step?.reps === steps[i].reps,
+    )
+  );
+}
+
 class Abandoned extends Error {}
 
 export function createSyncEngine(deps: SyncDeps) {
@@ -224,7 +236,7 @@ export function createSyncEngine(deps: SyncDeps) {
       // changes under it is malformed, so it is ignored rather than applied.
       const valid =
         clean.unit === row.unit &&
-        JSON.stringify(clean.warmupScheme) === JSON.stringify(row.warmup_scheme);
+        sameSteps(clean.warmupScheme, row.warmup_scheme);
       if (valid && remoteAt > acc.settings.updatedAt) {
         store.setState({ unit: clean.unit, warmupScheme: clean.warmupScheme });
         acc.settings = {

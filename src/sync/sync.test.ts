@@ -50,6 +50,17 @@ function fakeServer() {
     table === "user_settings"
       ? "settings"
       : String(table === "exercise_notes" ? row.exercise_id : row.id);
+  /** Postgres jsonb stores shorter keys first, so a step reads back as reps before percent. */
+  const asJsonb = (row: SyncRow): SyncRow =>
+    Array.isArray(row.warmup_scheme)
+      ? {
+          ...row,
+          warmup_scheme: row.warmup_scheme.map((s: { percent: number; reps: string }) => ({
+            reps: s.reps,
+            percent: s.percent,
+          })),
+        }
+      : row;
   const client: SyncClient = {
     async pull(table, after, limit) {
       calls.push({ op: "pull", table });
@@ -69,7 +80,7 @@ function fakeServer() {
         const old = rowsOf(table).get(key);
         if (old && Date.parse(String(row.updated_at)) < Date.parse(String(old.updated_at))) continue;
         tick += 1000;
-        rowsOf(table).set(key, { ...row, deleted_at: row.deleted_at ?? null, server_updated_at: new Date(tick).toISOString() });
+        rowsOf(table).set(key, asJsonb({ ...row, deleted_at: row.deleted_at ?? null, server_updated_at: new Date(tick).toISOString() }));
       }
     },
   };
@@ -81,7 +92,7 @@ function fakeServer() {
     row: (table: SyncTable, key: string) => rowsOf(table).get(key),
     put: (table: SyncTable, row: SyncRow) => {
       tick += 1000;
-      rowsOf(table).set(keyOf(table, row), { deleted_at: null, ...row, server_updated_at: new Date(tick).toISOString() });
+      rowsOf(table).set(keyOf(table, row), asJsonb({ deleted_at: null, ...row, server_updated_at: new Date(tick).toISOString() }));
     },
   };
 }
