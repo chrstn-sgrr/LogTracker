@@ -33,7 +33,8 @@ function ClerkAccountCard() {
   const signOut = async () => {
     setError(null);
     try {
-      await clerk.signOut();
+      // Web signs out to the home page by default; stay on Settings.
+      await clerk.signOut(Platform.OS === "web" ? { redirectUrl: "/settings" } : undefined);
     } catch {
       setError("Could not sign out. Try again.");
     }
