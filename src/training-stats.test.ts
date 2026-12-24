@@ -40,7 +40,13 @@ function workout(
     id,
     startedAt: (endedAt ?? 0) - 3_600_000,
     endedAt,
-    exercises: lifts.map(([exerciseId, sets], i) => ({ id: `${id}-${i}`, exerciseId, sets })),
+    exercises: lifts.map(([exerciseId, sets], i) => ({
+      id: `${id}-${i}`,
+      exerciseId,
+      sets,
+      position: i,
+    })),
+    updatedAt: endedAt ?? 0,
   };
 }
 
