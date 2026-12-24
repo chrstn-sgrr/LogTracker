@@ -197,7 +197,7 @@ export function IconButton({
   dim?: boolean;
   label?: string;
 }) {
-  const box = size === "md" ? "h-11 w-11" : "h-10 w-10";
+  const box = size === "md" ? "h-11 w-11" : "h-11 w-10";
   const face = active
     ? "border-accent bg-accent active:opacity-80"
     : dim
@@ -385,8 +385,8 @@ export function Chip({
       accessibilityLabel={label}
       accessibilityState={{ selected, checked: selected }}
       hitSlop={2}
-      className={`rounded-full active:bg-zinc-800 ${
-        size === "sm" ? "px-3 py-2" : "px-4 py-2.5"
+      className={`min-h-11 items-center justify-center rounded-full active:bg-zinc-800 ${
+        size === "sm" ? "px-3" : "px-4"
       } ${selected ? "bg-accent" : "border border-line bg-inset"}`}
     >
       <Text
