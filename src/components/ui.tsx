@@ -384,6 +384,7 @@ export function Chip({
       accessibilityRole={multi ? "checkbox" : "radio"}
       accessibilityLabel={label}
       accessibilityState={{ selected, checked: selected }}
+      hitSlop={2}
       className={`rounded-full active:bg-zinc-800 ${
         size === "sm" ? "px-3 py-2" : "px-4 py-2.5"
       } ${selected ? "bg-accent" : "border border-line bg-inset"}`}

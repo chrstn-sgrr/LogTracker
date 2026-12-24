@@ -305,6 +305,8 @@ export default function SettingsScreen() {
             </View>
           ))}
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Add step"
             onPress={() =>
               setWarmupScheme([...warmupScheme, { percent: 0, reps: "5" }])
             }
