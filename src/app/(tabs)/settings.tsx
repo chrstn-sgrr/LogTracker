@@ -5,7 +5,9 @@ import { AccountCard } from "@/components/account-card";
 import { TrendChart } from "@/components/trend-chart";
 import { Card, IconButton, Label, Muted, Segmented, Title } from "@/components/ui";
 import { backupFileName, parseBackup, serializeBackup } from "@/backup";
-import { pickBackupText, saveBackupFile } from "@/backup-files";
+import { CSV_FILE, pickBackupText, saveBackupFile } from "@/backup-files";
+import { buildHistoryCsv, csvFileName } from "@/export-csv";
+import { useExportStatus } from "@/export-status";
 import { convertWeight, formatWeight } from "@/domain";
 import { selectPersistedState } from "@/persistence";
 import { useAppStore } from "@/store";
@@ -28,6 +30,11 @@ function formatDay(date: string): string {
   return label ? `${label} ${Number(day)}` : date;
 }
 
+function formatExportDate(timestamp: number): string {
+  const date = new Date(timestamp);
+  return `${MONTHS[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}`;
+}
+
 type ImportState =
   | { kind: "idle" }
   | { kind: "error"; message: string }
@@ -42,6 +49,8 @@ function DataCard() {
   const replaceData = useAppStore((s) => s.replaceData);
   const accentHex = getAccentPreset(useAppStore((s) => s.accentId)).hex;
   const [importState, setImportState] = useState<ImportState>({ kind: "idle" });
+  const lastExportAt = useExportStatus((s) => s.lastExportAt);
+  const markExported = useExportStatus((s) => s.markExported);
   const [exportError, setExportError] = useState<string | null>(null);
 
   const handleExport = async () => {
@@ -50,8 +59,21 @@ function DataCard() {
       const now = new Date();
       const snapshot = selectPersistedState(useAppStore.getState());
       await saveBackupFile(backupFileName(now), serializeBackup(snapshot, now));
+      markExported(now.getTime());
     } catch {
       setExportError("Could not export your data. Try again.");
+    }
+  };
+
+  const handleExportCsv = async () => {
+    setExportError(null);
+    try {
+      const now = new Date();
+      const { sessions, exercises } = useAppStore.getState();
+      await saveBackupFile(csvFileName(now), buildHistoryCsv(sessions, exercises), CSV_FILE);
+      markExported(now.getTime());
+    } catch {
+      setExportError("Could not export your history. Try again.");
     }
   };
 
@@ -79,6 +101,11 @@ function DataCard() {
         Everything is saved on this device only. Export a backup file to keep a
         copy, or import one to restore it.
       </Muted>
+      <Muted className="mt-1">
+        {lastExportAt === null
+          ? "Last export: never"
+          : `Last export: ${formatExportDate(lastExportAt)}`}
+      </Muted>
       <Pressable
         onPress={handleExport}
         accessibilityRole="button"
@@ -86,6 +113,16 @@ function DataCard() {
       >
         <Text className="text-sm font-semibold text-zinc-100">Export data</Text>
         <Ionicons name="share-outline" size={18} color={accentHex} />
+      </Pressable>
+      <Pressable
+        onPress={handleExportCsv}
+        accessibilityRole="button"
+        className="flex-row items-center justify-between py-2 active:opacity-60"
+      >
+        <Text className="text-sm font-semibold text-zinc-100">
+          Export history (CSV)
+        </Text>
+        <Ionicons name="grid-outline" size={18} color={accentHex} />
       </Pressable>
       {exportError && <Text className="text-sm text-red-400">{exportError}</Text>}
       <Pressable

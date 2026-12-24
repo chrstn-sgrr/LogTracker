@@ -39,6 +39,13 @@ Settings, Your data:
 
 - **Export data** saves a versioned JSON backup (`logtracker-backup-YYYY-MM-DD.json`).
   On the web it downloads; on iOS and Android it opens the share sheet.
+- **Export history (CSV)** saves one row per done set (`logtracker-history-YYYY-MM-DD.csv`:
+  date, day, exercise, set type, weight, unit, reps, seconds). It is for
+  spreadsheets; only the JSON backup can be imported.
+- Settings shows the date of the last export. The Log tab reminds you after 14
+  days without one, counted from the oldest workout before a first export.
+- **Share as text** on a finished workout opens the share sheet on phones and
+  copies to the clipboard on the web.
 - **Import data** reads a backup, validates it, shows what it holds and asks
   before replacing the data on the device. Backups from older app versions are
   migrated on import. A backup from a newer version is refused.
@@ -50,7 +57,7 @@ first launch of the new version, with every link kept.
 
 - `src/app/` – Expo Router screens
 - `src/store.ts` – Zustand store; `src/persistence.ts` – sanitizing, migrations and debounced saves
-- `src/backup.ts` – export and import format
+- `src/backup.ts` – export and import format; `src/export-csv.ts` – history CSV
 - `src/domain.ts` – workout math (volume, warmups, recommendations)
 - `scripts/import-workout-guide.mjs` – regenerates the exercise library
 - `docs/` – design notes

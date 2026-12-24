@@ -1,6 +1,8 @@
 import { useCallback, useMemo, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { ScrollView, Text, TextInput, View } from "react-native";
+import { shareText } from "@/backup-files";
+import { workoutShareText } from "@/share-text";
 import { FinishedExerciseCard } from "@/components/finished-exercise-card";
 import { UndoBar } from "@/components/undo-bar";
 import type { RemovedSet } from "@/components/undo-bar";
@@ -47,6 +49,7 @@ export default function SessionDetailScreen() {
   const [startDraft, setStartDraft] = useState<string | null>(null);
   const [endDraft, setEndDraft] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [shareNote, setShareNote] = useState<string | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   const badges = useMemo(
@@ -151,9 +154,25 @@ export default function SessionDetailScreen() {
           )}
           {finished && (
             <Button
+              title="Share as text"
+              variant="secondary"
+              className="mt-4 w-full self-stretch"
+              onPress={async () => {
+                try {
+                  const result = await shareText(workoutShareText(session, exercises));
+                  setShareNote(result === "copied" ? "Copied to the clipboard." : null);
+                } catch {
+                  setShareNote("Could not share this workout.");
+                }
+              }}
+            />
+          )}
+          {shareNote && <Muted className="mt-2">{shareNote}</Muted>}
+          {finished && (
+            <Button
               title={editing ? "Done editing" : "Edit workout"}
               variant={editing ? "primary" : "secondary"}
-              className="mt-4 w-full self-stretch"
+              className="mt-2 w-full self-stretch"
               onPress={() => setEditing((value) => !value)}
             />
           )}

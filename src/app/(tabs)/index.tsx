@@ -12,6 +12,8 @@ import {
   Title,
 } from "@/components/ui";
 import { formatDateTime, formatDaysAgo, formatWeight, lastDoneAt, latestFinishedSession, sessionVolume } from "@/domain";
+import { backupReminderDue } from "@/export-reminder";
+import { useExportStatus, useExportStatusReady } from "@/export-status";
 import { nextRoutineDay, workoutsThisWeek } from "@/progress";
 import { useAppStore } from "@/store";
 import { useNowOnFocus } from "@/use-now";
@@ -33,6 +35,10 @@ export default function LogScreen() {
   const next = nextRoutineDay(sessions, folders, templateWorkouts);
   const nextDoneAt = next ? lastDoneAt(sessions, next.template.id) : null;
   const weekCount = workoutsThisWeek(sessions, now);
+  const lastExportAt = useExportStatus((s) => s.lastExportAt);
+  const exportStatusReady = useExportStatusReady();
+  const remindBackup =
+    exportStatusReady && backupReminderDue(sessions, lastExportAt, now);
 
   return (
     <View className="flex-1 bg-zinc-950">
@@ -46,6 +52,25 @@ export default function LogScreen() {
             {weekCount} {weekCount === 1 ? "workout" : "workouts"}
           </Title>
         </View>
+        {remindBackup && (
+          <Pressable
+            onPress={() => router.push("/settings")}
+            accessibilityRole="button"
+            accessibilityLabel="Back up your history in Settings"
+          >
+            <Card>
+              <Label>Back up</Label>
+              <Title className="mt-1 text-base">
+                {lastExportAt === null
+                  ? "You have not exported your history yet"
+                  : "No export in over 14 days"}
+              </Title>
+              <Muted className="mt-1">
+                Everything lives on this device. Export a copy in Settings.
+              </Muted>
+            </Card>
+          </Pressable>
+        )}
         {activeSession ? (
           <Card>
             <Label>In progress</Label>
