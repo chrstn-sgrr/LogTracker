@@ -287,7 +287,7 @@ export function formatSetSummary(set: KindedSet, kind: SetKind): string {
       return parts.join(" in ") || "—";
     }
     default:
-      return `${formatWeight(set.weight, set.unit)} × ${set.reps}`;
+      return `${formatWeight(set.weight, set.unit, 2)} × ${set.reps}`;
   }
 }
 

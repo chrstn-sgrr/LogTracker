@@ -15,6 +15,7 @@ import {
   restRemainingSeconds,
   formatRestDuration,
   formatSetLoad,
+  formatSetSummary,
   formatRepRange,
   formatTargets,
   formatWeight,
@@ -557,6 +558,11 @@ describe("weights with two decimals", () => {
     expect(formatSetLoad(26.25, "kg", false)).toBe("26.25 kg");
     expect(formatSetLoad(135, "lb", false)).toBe("135 lb");
     expect(formatSetLoad(0, "lb", true)).toBe("+0 lb");
+  });
+
+  it("keeps two decimals in the Prev line text", () => {
+    const set = { weight: 26.25, unit: "kg" as const, reps: 8, type: "working" as const };
+    expect(formatSetSummary(set, "weight_reps")).toBe("26.25 kg × 8");
   });
 
   it("formatWeight takes the decimals to keep", () => {
