@@ -20,7 +20,9 @@ import type {
 } from "./types";
 
 export const STORAGE_KEY = "logtracker.state";
-export const STORAGE_VERSION = 2;
+export const STORAGE_VERSION = 3;
+/** Newest version whose whole snapshot lives under STORAGE_KEY alone. */
+const WHOLE_SNAPSHOT_VERSION = 2;
 
 /** Storage API shared by AsyncStorage on device and the in-memory test adapter. */
 export interface KeyValueStorage {
@@ -29,6 +31,11 @@ export interface KeyValueStorage {
   removeItem: (key: string) => void | Promise<void>;
 }
 
+/**
+ * What a saved snapshot and a backup file hold. Its record arrays include
+ * deleted records (carrying `deletedAt`) so a later sync can tell a delete
+ * from a record it has never seen; the store keeps those apart in `trash`.
+ */
 export interface PersistedState {
   exercises: Exercise[];
   sessions: Session[];
@@ -42,6 +49,25 @@ export interface PersistedState {
   bodyweightEntries: BodyweightEntry[];
   folders: Folder[];
   templateWorkouts: TemplateWorkout[];
+}
+
+/** Deleted records, kept out of every view and saved with their collection. */
+export interface Trash {
+  exercises: Exercise[];
+  sessions: Session[];
+  folders: Folder[];
+  templateWorkouts: TemplateWorkout[];
+  bodyweightEntries: BodyweightEntry[];
+}
+
+export function emptyTrash(): Trash {
+  return {
+    exercises: [],
+    sessions: [],
+    folders: [],
+    templateWorkouts: [],
+    bodyweightEntries: [],
+  };
 }
 
 export function defaultPersistedState(): PersistedState {
@@ -61,19 +87,30 @@ export function defaultPersistedState(): PersistedState {
 }
 
 /** Seeded exercises ship with the app; only custom exercises are saved. */
-export function selectPersistedState(state: PersistedState): PersistedState {
+export function selectPersistedState(
+  state: PersistedState & { trash: Trash },
+): PersistedState {
   return {
-    exercises: state.exercises.filter((exercise) => exercise.isCustom),
-    sessions: state.sessions,
+    exercises: [
+      ...state.exercises.filter((exercise) => exercise.isCustom),
+      ...state.trash.exercises,
+    ],
+    sessions: [...state.sessions, ...state.trash.sessions],
     activeSessionId: state.activeSessionId,
     restEndsAt: state.restEndsAt,
     unit: state.unit,
     accentId: state.accentId,
     roundedCorners: state.roundedCorners,
     warmupScheme: state.warmupScheme,
-    bodyweightEntries: state.bodyweightEntries,
-    folders: state.folders,
-    templateWorkouts: state.templateWorkouts,
+    bodyweightEntries: [
+      ...state.bodyweightEntries,
+      ...state.trash.bodyweightEntries,
+    ],
+    folders: [...state.folders, ...state.trash.folders],
+    templateWorkouts: [
+      ...state.templateWorkouts,
+      ...state.trash.templateWorkouts,
+    ],
   };
 }
 
@@ -94,6 +131,37 @@ function isMuscleGroup(value: unknown): value is MuscleGroup {
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
+}
+
+/**
+ * `updatedAt` falls back to a timestamp the record already carries, never to
+ * the clock, so migrating old data does not make every record look edited now.
+ */
+function syncFields(
+  item: Record<string, unknown>,
+  fallbackUpdatedAt: number,
+): { updatedAt: number; deletedAt?: number } {
+  return {
+    updatedAt: isFiniteNumber(item.updatedAt)
+      ? item.updatedAt
+      : fallbackUpdatedAt,
+    ...(isFiniteNumber(item.deletedAt) ? { deletedAt: item.deletedAt } : {}),
+  };
+}
+
+/** Positions follow array order when a record has none; sorting is stable. */
+function byPosition<T extends { position?: unknown }>(items: T[]): T[] {
+  const placed = items.map((item, index) => ({
+    item,
+    position: isFiniteNumber(item.position) ? item.position : index,
+    index,
+  }));
+  placed.sort((a, b) => a.position - b.position || a.index - b.index);
+  return placed.map(({ item }) => item);
+}
+
+function numbered<T extends object>(items: T[]): (T & { position: number })[] {
+  return items.map((item, position) => ({ ...item, position }));
 }
 
 function sanitizeCustomExercises(value: unknown): Exercise[] | undefined {
@@ -123,6 +191,7 @@ function sanitizeCustomExercises(value: unknown): Exercise[] | undefined {
         ? item.secondaryMuscles.filter((m): m is string => typeof m === "string")
         : undefined,
       createdAt: item.createdAt,
+      ...syncFields(item, item.createdAt),
     });
   }
   return exercises;
@@ -168,7 +237,7 @@ function sanitizeSessionExercises(value: unknown): SessionExercise[] | null {
       sets: item.sets.filter(isSetEntry),
     });
   }
-  return exercises;
+  return numbered(byPosition(exercises));
 }
 
 function sanitizeSessions(value: unknown[]): Session[] {
@@ -180,15 +249,39 @@ function sanitizeSessions(value: unknown[]): Session[] {
     if (item.endedAt !== null && !isFiniteNumber(item.endedAt)) continue;
     const exercises = sanitizeSessionExercises(item.exercises);
     if (!exercises) continue;
-    const session = { ...(item as unknown as Session), exercises };
+    const session = {
+      ...(item as unknown as Session),
+      exercises,
+      ...syncFields(item, isFiniteNumber(item.endedAt) ? item.endedAt : item.startedAt),
+    };
     if (typeof session.templateId !== "string") delete session.templateId;
     if (typeof session.dayName !== "string") delete session.dayName;
     sessions.push(session);
   }
-  return sessions;
+  // Newest start first, whatever order a file or a sync delivered them in.
+  return sessions.sort((a, b) => b.startedAt - a.startedAt);
 }
 
-function isBodyweightEntry(value: unknown): value is BodyweightEntry {
+function sanitizeBodyweightEntries(value: unknown[]): BodyweightEntry[] {
+  return value.filter(isBodyweightEntry).map((entry) => ({
+    ...entry,
+    ...syncFields(
+      entry as unknown as Record<string, unknown>,
+      Number.isFinite(Date.parse(entry.date)) ? Date.parse(entry.date) : 0,
+    ),
+  }));
+}
+
+function sanitizeFolders(value: unknown[]): Folder[] {
+  return value.filter(isFolder).map((folder) => ({
+    ...folder,
+    ...syncFields(folder as unknown as Record<string, unknown>, folder.createdAt),
+  }));
+}
+
+function isBodyweightEntry(
+  value: unknown,
+): value is Omit<BodyweightEntry, "updatedAt"> {
   if (!isRecord(value)) return false;
   return (
     typeof value.id === "string" &&
@@ -198,7 +291,7 @@ function isBodyweightEntry(value: unknown): value is BodyweightEntry {
   );
 }
 
-function isFolder(value: unknown): value is Folder {
+function isFolder(value: unknown): value is Omit<Folder, "updatedAt"> {
   if (!isRecord(value)) return false;
   return (
     typeof value.id === "string" &&
@@ -230,7 +323,7 @@ function sanitizeTemplateExercises(value: unknown): TemplateExercise[] | null {
       sets: item.sets.filter(isTemplateSet),
     });
   }
-  return exercises;
+  return numbered(byPosition(exercises));
 }
 
 function sanitizeTemplateWorkouts(value: unknown[]): TemplateWorkout[] {
@@ -247,9 +340,20 @@ function sanitizeTemplateWorkouts(value: unknown[]): TemplateWorkout[] {
     }
     const exercises = sanitizeTemplateExercises(item.exercises);
     if (!exercises) continue;
-    workouts.push({ ...(item as unknown as TemplateWorkout), exercises });
+    workouts.push({
+      ...(item as unknown as TemplateWorkout),
+      exercises,
+      ...syncFields(item, item.createdAt),
+    });
   }
-  return workouts;
+  // Each routine's days are numbered 0.. in their own order.
+  const sorted = byPosition(workouts);
+  const counts = new Map<string, number>();
+  return sorted.map((workout) => {
+    const position = counts.get(workout.folderId) ?? 0;
+    counts.set(workout.folderId, position + 1);
+    return { ...workout, position };
+  });
 }
 
 export function sanitizePersistedState(value: unknown): PersistedState {
@@ -265,7 +369,9 @@ export function sanitizePersistedState(value: unknown): PersistedState {
       : defaults.activeSessionId;
   if (
     activeSessionId !== null &&
-    !sessions.some((session) => session.id === activeSessionId)
+    !sessions.some(
+      (session) => session.id === activeSessionId && session.deletedAt === undefined,
+    )
   ) {
     activeSessionId = null;
   }
@@ -293,10 +399,10 @@ export function sanitizePersistedState(value: unknown): PersistedState {
     warmupScheme:
       sanitizeWarmupScheme(value.warmupScheme) ?? defaults.warmupScheme,
     bodyweightEntries: Array.isArray(value.bodyweightEntries)
-      ? value.bodyweightEntries.filter(isBodyweightEntry)
+      ? sanitizeBodyweightEntries(value.bodyweightEntries)
       : defaults.bodyweightEntries,
     folders: Array.isArray(value.folders)
-      ? value.folders.filter(isFolder)
+      ? sanitizeFolders(value.folders)
       : defaults.folders,
     templateWorkouts: Array.isArray(value.templateWorkouts)
       ? sanitizeTemplateWorkouts(value.templateWorkouts)
@@ -304,12 +410,25 @@ export function sanitizePersistedState(value: unknown): PersistedState {
   };
 }
 
+/** Split a collection into the records people see and the deleted ones. */
+function partitionDeleted<T extends { deletedAt?: number }>(
+  records: T[],
+): { live: T[]; deleted: T[] } {
+  const live: T[] = [];
+  const deleted: T[] = [];
+  for (const record of records) {
+    (record.deletedAt === undefined ? live : deleted).push(record);
+  }
+  return { live, deleted };
+}
+
 /**
  * Merge persisted data over the store's initial state. Seeded exercises are
  * rebuilt from the app bundle and placed ahead of restored custom exercises so
- * seed data never has to be stored or duplicated.
+ * seed data never has to be stored or duplicated. Deleted records move to
+ * `trash`, so no view ever reads them.
  */
-export function mergePersistedState<T extends PersistedState>(
+export function mergePersistedState<T extends PersistedState & { trash: Trash }>(
   persistedState: unknown,
   currentState: T,
 ): T {
@@ -319,15 +438,32 @@ export function mergePersistedState<T extends PersistedState>(
   const restored = sanitizePersistedState(persistedState);
   const seeds = createSeedExercises();
   const seen = new Set(seeds.map((exercise) => exercise.id));
-  const custom = restored.exercises.filter((exercise) => {
-    if (!exercise.isCustom || seen.has(exercise.id)) return false;
-    seen.add(exercise.id);
-    return true;
-  });
+  const customs = partitionDeleted(
+    restored.exercises.filter((exercise) => {
+      if (!exercise.isCustom || seen.has(exercise.id)) return false;
+      seen.add(exercise.id);
+      return true;
+    }),
+  );
+  const sessions = partitionDeleted(restored.sessions);
+  const folders = partitionDeleted(restored.folders);
+  const templates = partitionDeleted(restored.templateWorkouts);
+  const weighIns = partitionDeleted(restored.bodyweightEntries);
   return {
     ...currentState,
     ...restored,
-    exercises: [...seeds, ...custom],
+    exercises: [...seeds, ...customs.live],
+    sessions: sessions.live,
+    folders: folders.live,
+    templateWorkouts: templates.live,
+    bodyweightEntries: weighIns.live,
+    trash: {
+      exercises: customs.deleted,
+      sessions: sessions.deleted,
+      folders: folders.deleted,
+      templateWorkouts: templates.deleted,
+      bodyweightEntries: weighIns.deleted,
+    },
   };
 }
 
@@ -417,17 +553,68 @@ export function migratePersistedState(
 
 type MaybePromise<T> = T | Promise<T>;
 
+/** Run `next` on a value that may or may not be a promise, keeping sync adapters sync. */
+function chain<T, U>(value: MaybePromise<T>, next: (value: T) => MaybePromise<U>): MaybePromise<U> {
+  return value instanceof Promise ? value.then(next) : next(value);
+}
+
+function gather<T>(values: MaybePromise<T>[]): MaybePromise<T[]> {
+  return values.some((value) => value instanceof Promise)
+    ? Promise.all(values)
+    : (values as T[]);
+}
+
 /** Storage that can lift its newer-version write guard for an explicit replace. */
 export interface GuardedStorage<S> extends PersistStorage<S> {
   allowWrites?: () => void;
 }
 
+export interface VersionedStorageOptions {
+  /** Called with true when a newer app version's snapshot blocks saving, false when that is lifted. */
+  onNewerVersion?: (blocked: boolean) => void;
+}
+
+/** Keys of the entries one snapshot is split across; the main key keeps its name. */
+export const deviceKey = (name: string) => `${name}.device`;
+export const sessionsKey = (name: string, year: number) =>
+  `${name}.sessions.${year}`;
+
+/** Calendar year a workout started in, on the device's clock. */
+export function sessionYear(session: Pick<Session, "startedAt">): number {
+  return new Date(session.startedAt).getFullYear();
+}
+
+/** The four values that describe this phone, not the person's records. */
+interface DeviceValues {
+  activeSessionId: string | null;
+  restEndsAt: number | null;
+  accentId: string;
+  roundedCorners: boolean;
+}
+
+type RecordValues = Omit<PersistedState, keyof DeviceValues | "sessions">;
+
+/**
+ * Version 3 saves the snapshot as separate entries: the records, the device
+ * values, and one entry of sessions per year. A year entry is rewritten only
+ * when one of its sessions changed, and the main entry is written last, so a
+ * save cut short leaves the previous snapshot readable.
+ */
 export function createVersionedStorage(
   adapter: KeyValueStorage,
+  options: VersionedStorageOptions = {},
 ): GuardedStorage<PersistedState> {
-  // A newer app version wrote the stored snapshot; refusing every later write
-  // keeps that data intact if the person downgrades and keeps logging.
+  // Writes stay off until the first read has finished: a change made before
+  // saved data loaded would otherwise replace it. They also stay off when a
+  // newer app version wrote the snapshot, or when saved entries could not be
+  // read, so a downgrade or a failed read never overwrites what is on disk.
+  let loaded = false;
   let blockWrites = false;
+
+  const lastWritten = new Map<string, string>();
+  const yearCache = new Map<number, { sessions: Session[]; json: string }>();
+  let saving: Promise<void> | null = null;
+  let waiting: { name: string; value: StorageValue<PersistedState> } | null = null;
 
   const remove = (name: string) => {
     try {
@@ -438,10 +625,53 @@ export function createVersionedStorage(
     }
   };
 
+  const blockForNewerVersion = () => {
+    blockWrites = true;
+    options.onNewerVersion?.(true);
+  };
+
+  const readEntry = (key: string): MaybePromise<unknown> =>
+    chain(adapter.getItem(key), (raw) => {
+      if (raw === null) throw new Error(`Missing saved entry ${key}`);
+      return JSON.parse(raw) as unknown;
+    });
+
+  const readVersionThree = (
+    name: string,
+    main: Record<string, unknown>,
+  ): MaybePromise<StorageValue<PersistedState>> => {
+    const years = Array.isArray(main.sessionYears)
+      ? main.sessionYears.filter(
+          (year): year is number => typeof year === "number" && Number.isInteger(year),
+        )
+      : [];
+    return chain(
+      gather([
+        readEntry(deviceKey(name)),
+        ...years.map((year) => readEntry(sessionsKey(name, year))),
+      ]),
+      ([device, ...entries]) => {
+        const sessions = entries.flatMap((entry, i) => {
+          const list = isRecord(entry) ? entry.sessions : null;
+          if (!Array.isArray(list)) throw new Error("Unreadable sessions entry");
+          // Seed the dirty check so an unchanged year is not rewritten.
+          yearCache.set(years[i], { sessions: [], json: JSON.stringify(entry) });
+          return list as Session[];
+        });
+        const state = {
+          ...(main.state as object),
+          ...(isRecord(device) && isRecord(device.state) ? device.state : {}),
+          sessions,
+        } as unknown as PersistedState;
+        return { state, version: STORAGE_VERSION };
+      },
+    );
+  };
+
   const parse = (
     name: string,
     raw: string | null,
-  ): StorageValue<PersistedState> | null => {
+  ): MaybePromise<StorageValue<PersistedState> | null> => {
     if (raw === null) return null;
     let parsed: unknown;
     try {
@@ -463,12 +693,112 @@ export function createVersionedStorage(
     if (version > STORAGE_VERSION) {
       // Data written by a newer app version cannot be read here; start from
       // defaults instead of overwriting records this build cannot interpret.
-      blockWrites = true;
+      blockForNewerVersion();
       return null;
     }
+    lastWritten.set(name, raw);
+    if (version > WHOLE_SNAPSHOT_VERSION) return readVersionThree(name, parsed);
     // Shape validation happens in mergePersistedState, so the raw payload can
     // cross the typed storage boundary without trusting its fields yet.
     return { state: parsed.state as unknown as PersistedState, version };
+  };
+
+  const write = (name: string, value: StorageValue<PersistedState>) => {
+    const { sessions, ...rest } = value.state;
+    const device: DeviceValues = {
+      activeSessionId: rest.activeSessionId,
+      restEndsAt: rest.restEndsAt,
+      accentId: rest.accentId,
+      roundedCorners: rest.roundedCorners,
+    };
+    const records: Partial<PersistedState> = { ...rest };
+    for (const key of Object.keys(device)) {
+      delete (records as Record<string, unknown>)[key];
+    }
+
+    const byYear = new Map<number, Session[]>();
+    for (const session of sessions) {
+      const year = sessionYear(session);
+      const list = byYear.get(year);
+      if (list) list.push(session);
+      else byYear.set(year, [session]);
+    }
+
+    const writes: [string, string][] = [];
+    const years = [...byYear.keys()].sort((a, b) => a - b);
+    for (const year of years) {
+      const list = byYear.get(year)!;
+      const cached = yearCache.get(year);
+      if (
+        cached &&
+        cached.sessions.length === list.length &&
+        cached.sessions.every((session, i) => session === list[i])
+      ) {
+        continue;
+      }
+      const json = JSON.stringify({ version: STORAGE_VERSION, sessions: list });
+      if (cached?.json !== json) writes.push([sessionsKey(name, year), json]);
+      yearCache.set(year, { sessions: list, json });
+    }
+    writes.push([
+      deviceKey(name),
+      JSON.stringify({ version: STORAGE_VERSION, state: device }),
+    ]);
+    writes.push([
+      name,
+      JSON.stringify({
+        version: STORAGE_VERSION,
+        state: records as RecordValues,
+        sessionYears: years,
+      }),
+    ]);
+    return writes.filter(([key, json]) => lastWritten.get(key) !== json);
+  };
+
+  const runSave = (
+    name: string,
+    value: StorageValue<PersistedState>,
+  ): MaybePromise<void> => {
+    let pending: MaybePromise<void> = undefined;
+    for (const [key, json] of write(name, value)) {
+      pending = chain(pending, () =>
+        chain(adapter.setItem(key, json), () => {
+          lastWritten.set(key, json);
+        }),
+      );
+    }
+    return pending;
+  };
+
+  // Saves never overlap: an async adapter finishes one before the next
+  // starts, and only the latest snapshot waits its turn.
+  const save = (
+    name: string,
+    value: StorageValue<PersistedState>,
+  ): void | Promise<void> => {
+    if (!loaded || blockWrites) return undefined;
+    if (saving) {
+      waiting = { name, value };
+      return saving;
+    }
+    try {
+      const result = runSave(name, value);
+      if (!(result instanceof Promise)) return undefined;
+      const done: Promise<void> = result
+        .catch(() => yearCache.clear())
+        .then(() => {
+          saving = null;
+          const next = waiting;
+          waiting = null;
+          return next ? save(next.name, next.value) : undefined;
+        });
+      saving = done;
+      return done;
+    } catch {
+      // Keep in-memory state usable; the next state change rewrites what failed.
+      yearCache.clear();
+      return undefined;
+    }
   };
 
   return {
@@ -476,34 +806,31 @@ export function createVersionedStorage(
     // app version wrote, so the imported snapshot must be saved.
     allowWrites: () => {
       blockWrites = false;
+      options.onNewerVersion?.(false);
     },
     getItem: (name) => {
-      let raw: MaybePromise<string | null>;
-      try {
-        raw = adapter.getItem(name);
-      } catch {
+      const failed = () => {
+        blockWrites = true;
         return null;
-      }
-      if (raw instanceof Promise) {
-        return raw.then(
-          (value) => parse(name, value),
-          () => null,
-        );
-      }
-      return parse(name, raw);
-    },
-    setItem: (name, value) => {
-      if (blockWrites) return undefined;
-      const serialized = JSON.stringify(value);
+      };
       try {
-        const result = adapter.setItem(name, serialized);
-        if (result instanceof Promise) return result.catch(() => undefined);
+        const result = chain(adapter.getItem(name), (raw) => parse(name, raw));
+        if (result instanceof Promise) {
+          return result.then(
+            (value) => {
+              loaded = true;
+              return value;
+            },
+            failed,
+          );
+        }
+        loaded = true;
         return result;
       } catch {
-        // Keep in-memory state usable; the next state change rewrites the full snapshot.
-        return undefined;
+        return failed();
       }
     },
+    setItem: save,
     removeItem: (name) => {
       try {
         const result = adapter.removeItem(name);

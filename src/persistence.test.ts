@@ -7,13 +7,14 @@ import {
   migratePersistedState,
   sanitizePersistedState,
 } from "./persistence";
-import type { PersistedState } from "./persistence";
+import type { PersistedState, Trash } from "./persistence";
 import type { PersistStorage, StorageValue } from "zustand/middleware";
 
 const KEPT_UUID = "3f2b8c1e-9d4a-4e6b-8a1c-5d7e9f0a1b2c";
 
 /** A version 1 snapshot as the app saved it before UUID ids. */
 function versionOneSnapshot(): PersistedState {
+  // Typed loosely on purpose: older saves lack updatedAt and position.
   return {
     exercises: [
       {
@@ -69,7 +70,7 @@ function versionOneSnapshot(): PersistedState {
         ],
       },
     ],
-  };
+  } as unknown as PersistedState;
 }
 
 describe("version 2 id migration", () => {
@@ -112,8 +113,8 @@ describe("version 2 id migration", () => {
     expect(migrated.sessions[0].id).toBe("session-old");
   });
 
-  it("targets storage version 2", () => {
-    expect(STORAGE_VERSION).toBe(2);
+  it("targets storage version 3", () => {
+    expect(STORAGE_VERSION).toBe(3);
   });
 });
 
@@ -270,12 +271,14 @@ describe("exercise types after loading older saved data", () => {
     expect(saved.exercises.every((e) => e.isCustom)).toBe(true);
     const merged = mergePersistedState(saved, {
       exercises: [],
-    } as unknown as PersistedState & { exercises: never[] });
+    } as unknown as PersistedState & { trash: Trash });
     const byId = new Map(merged.exercises.map((e) => [e.id, e]));
     expect(byId.get("guide:pull-up")?.exerciseType).toBe("bodyweight_reps");
     expect(byId.get("guide:bench-press")?.exerciseType).toBe("weight_reps");
     expect(byId.get("lq3k9-abc123")?.exerciseType).toBeUndefined();
-    expect(merged.sessions).toEqual(saved.sessions);
+    expect(merged.sessions.map((s) => s.id)).toEqual(
+      saved.sessions.map((s) => s.id),
+    );
   });
 
 });

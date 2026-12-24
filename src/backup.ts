@@ -44,17 +44,20 @@ export function backupFileName(now: Date): string {
   return `logtracker-backup-${now.getFullYear()}-${month}-${day}.json`;
 }
 
+const live = <T extends { deletedAt?: number }>(records: T[]): T[] =>
+  records.filter((record) => record.deletedAt === undefined);
+
 export function summarizeBackup(
   state: PersistedState,
   exportedAt: string | null,
 ): BackupSummary {
   return {
-    workouts: state.sessions.filter((s) => s.endedAt !== null).length,
+    workouts: live(state.sessions).filter((s) => s.endedAt !== null).length,
     inProgress: state.activeSessionId !== null,
-    routineDays: state.templateWorkouts.length,
-    folders: state.folders.length,
-    customExercises: state.exercises.length,
-    bodyweightEntries: state.bodyweightEntries.length,
+    routineDays: live(state.templateWorkouts).length,
+    folders: live(state.folders).length,
+    customExercises: live(state.exercises).length,
+    bodyweightEntries: live(state.bodyweightEntries).length,
     exportedAt,
   };
 }

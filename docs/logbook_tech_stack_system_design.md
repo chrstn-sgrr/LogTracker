@@ -75,7 +75,7 @@ The system must prioritize:
 | UI | React Native components, NativeWind 4, Tailwind CSS 3, and a custom UI kit | Shared visual identity across platforms |
 | Icons | `@expo/vector-icons` (Ionicons) | App and tab icons |
 | Client state | Zustand 5 with `persist` middleware | Single application store hydrated from local storage |
-| Persistence | `@react-native-async-storage/async-storage` 2.2 | Versioned local snapshot on device and web |
+| Persistence | `expo-sqlite/kv-store` on phones, `window.localStorage` on web | Versioned local snapshot split into entries (records, device values, one sessions entry per year) |
 | Exercise library | `@bryllim/workout-guide` metadata, imported by script | Seeded exercise names and anatomy metadata |
 | Testing | Vitest 5 | Unit tests for domain logic and store behavior |
 | Lint and typecheck | Expo ESLint and `tsc --noEmit` | Code quality and type safety checks |
@@ -126,7 +126,7 @@ The system must prioritize:
 └──────────────────────┘                   ▼
                             ┌──────────────────────────────────┐
                             │ Device storage (src/storage.ts)  │
-                            │ AsyncStorage: native app storage │
+                            │ expo-sqlite kv-store on phones   │
                             │ or window.localStorage on web    │
                             └──────────────────────────────────┘
 ```
@@ -172,7 +172,10 @@ src/
 ├── backup-files.ts            # Save and pick backup files (web download, native share sheet)
 ├── store-updates.ts           # Helpers for nested session and routine updates
 ├── use-flush-saves.ts         # Flushes pending saves when the app backgrounds
-├── storage.ts                 # AsyncStorage device adapter
+├── storage.ts                 # Web device adapter (local storage)
+├── storage.native.ts          # Phone device adapter (SQLite kv-store, one-time copy from AsyncStorage)
+├── record-stamps.ts           # updatedAt stamps and delete marks for every state change
+├── storage-status.ts          # Newer-version write block, read by the banner
 ├── store.ts                   # Zustand store, actions, persistence wiring
 ├── types.ts                   # Data types and constants
 ├── seed.ts                    # Builds seeded exercises from guide data
@@ -324,9 +327,11 @@ State held in the store:
 
 Store actions cover creating and editing exercises, starting and finishing or discarding sessions, adding and updating sets and session exercises, storing readiness, logging bodyweight, and managing folders, templates, template exercises, and template sets.
 
-Persistence is wired into the store with Zustand's `persist` middleware. `src/persistence.ts` defines the storage key (`logtracker.state`), schema version 2 (record ids are UUIDs), and the persisted snapshot: custom exercises plus sessions, active session id, settings, bodyweight entries, folders, and templates. Seeded exercises are omitted by `selectPersistedState` and rebuilt by `mergePersistedState` on hydration, so the 250-entry seed library is never written to storage and cannot duplicate on load.
+Persistence is wired into the store with Zustand's `persist` middleware. `src/persistence.ts` defines the storage key (`logtracker.state`), schema version 3 (version 2: record ids are UUIDs; version 3: updatedAt, deletedAt and positions), and the persisted snapshot: custom exercises plus sessions, active session id, settings, bodyweight entries, folders, and templates. Seeded exercises are omitted by `selectPersistedState` and rebuilt by `mergePersistedState` on hydration, so the 250-entry seed library is never written to storage and cannot duplicate on load.
 
-`createVersionedStorage` wraps the device adapter from `src/storage.ts`. It validates the stored envelope: corrupt JSON or invalid shapes clear the bad key and fall back to defaults; snapshots older than the current version (including unversioned snapshots treated as version 0) run through `migratePersistedState` and are rewritten in the current format; snapshots from a newer schema version are ignored, and further writes are skipped so that newer data is left untouched, until the person explicitly confirms Replace data on an import, which lifts the guard and saves the imported snapshot. Persisted fields are sanitized on load, so a malformed field resets to its default while valid records in the same snapshot remain. The Settings screen explains that data is saved locally.
+Version 3 saves the snapshot as separate entries: `logtracker.state` (records, plus the list of session years), `logtracker.state.device` (open workout, rest end, accent, corners) and `logtracker.state.sessions.<year>` (one per start year, rewritten only when one of its workouts changed; the main entry is written last). Writes stay off until the first read has finished and whenever a read failed. Sessions, folders, routine days, custom exercises and weigh-ins carry `updatedAt` and `deletedAt`; a delete moves the record to the store's `trash`, so no view reads it, and the saved snapshot keeps it as a mark. Last and latest reads sort by start time, and days and exercises carry `position`. On phones an entry missing from SQLite is copied once from AsyncStorage.
+
+`createVersionedStorage` wraps the device adapter from `src/storage.ts`. It validates the stored envelope: corrupt JSON or invalid shapes clear the bad key and fall back to defaults; snapshots older than the current version (including unversioned snapshots treated as version 0) run through `migratePersistedState` and are rewritten in the current format; snapshots from a newer schema version are ignored, a banner says changes are not saved, and further writes are skipped so that newer data is left untouched, until the person explicitly confirms Replace data on an import, which lifts the guard and saves the imported snapshot. Persisted fields are sanitized on load, so a malformed field resets to its default while valid records in the same snapshot remain. The Settings screen explains that data is saved locally.
 
 ---
 

@@ -18,11 +18,14 @@ import {
   STORAGE_VERSION,
   createDebouncedStorage,
   createVersionedStorage,
+  emptyTrash,
   mergePersistedState,
   migratePersistedState,
   selectPersistedState,
 } from "./persistence";
-import type { GuardedStorage, PersistedState } from "./persistence";
+import type { GuardedStorage, PersistedState, Trash } from "./persistence";
+import { stampChanges } from "./record-stamps";
+import { setNewerVersionBlocked } from "./storage-status";
 import { createSeedExercises } from "./seed";
 import { deviceStorage } from "./storage";
 import { DEFAULT_ACCENT_ID, getAccentPreset } from "./theme";
@@ -42,6 +45,8 @@ import type {
   Unit,
 } from "./types";
 import {
+  renumber,
+  renumberDays,
   updateSession,
   updateSessionEntry,
   updateTemplate,
@@ -109,6 +114,8 @@ export interface AppState {
   bodyweightEntries: BodyweightEntry[];
   folders: Folder[];
   templateWorkouts: TemplateWorkout[];
+  /** Deleted records, kept out of every view and saved for a later sync. */
+  trash: Trash;
 
   addCustomExercise: (
     name: string,
@@ -265,10 +272,22 @@ type PersistApi = {
   persist?: { getOptions: () => { storage?: GuardedStorage<PersistedState> } };
 };
 
-const createAppState: StateCreator<AppState> = (set, get, api) => ({
+const createAppState: StateCreator<AppState> = (rawSet, get, api) => {
+  /** Every change gets its updatedAt stamps and delete marks in one place. */
+  const set = ((partial, replace) =>
+    rawSet((state) => {
+      const patch = typeof partial === "function" ? partial(state) : partial;
+      return patch === null || typeof patch !== "object"
+        ? patch
+        : stampChanges(state, patch, Date.now());
+    }, replace as false | undefined)) as typeof rawSet;
+
+  return {
   replaceData: (data) => {
     (api as PersistApi).persist?.getOptions().storage?.allowWrites?.();
-    set((state) => mergePersistedState(data, state));
+    rawSet((state) =>
+      stampChanges(state, mergePersistedState(data, state), Date.now(), false),
+    );
   },
 
   exercises: createSeedExercises(),
@@ -282,6 +301,7 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
   bodyweightEntries: [],
   folders: [],
   templateWorkouts: [],
+  trash: emptyTrash(),
 
   startRest: (seconds, now = Date.now()) =>
     set({ restEndsAt: now + seconds * 1000 }),
@@ -307,6 +327,7 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
           isCustom: true,
           isMachine: isMachine ?? false,
           createdAt: Date.now(),
+          updatedAt: Date.now(),
         },
       ],
     })),
@@ -357,6 +378,7 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
       startedAt: startedAt ?? Date.now(),
       endedAt: null,
       exercises: [],
+      updatedAt: Date.now(),
     };
     set((state) => ({
       sessions: [session, ...state.sessions],
@@ -372,14 +394,15 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
     set((state) => ({
       sessions: updateSession(state.sessions, sessionId, (session) => ({
         ...session,
-        exercises: [
+        exercises: renumber([
           ...session.exercises,
           ...exerciseIds.map((exerciseId) => ({
             id: uid(),
             exerciseId,
             sets: [],
+            position: 0,
           })),
-        ],
+        ]),
       })),
     })),
 
@@ -387,7 +410,9 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
     set((state) => ({
       sessions: updateSession(state.sessions, sessionId, (session) => ({
         ...session,
-        exercises: moveItem(session.exercises, sessionExerciseId, direction),
+        exercises: renumber(
+          moveItem(session.exercises, sessionExerciseId, direction),
+        ),
       })),
     })),
 
@@ -395,7 +420,9 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
     set((state) => ({
       sessions: updateSession(state.sessions, sessionId, (session) => ({
         ...session,
-        exercises: session.exercises.filter((e) => e.id !== sessionExerciseId),
+        exercises: renumber(
+          session.exercises.filter((e) => e.id !== sessionExerciseId),
+        ),
       })),
     })),
 
@@ -675,7 +702,7 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
       return {
         bodyweightEntries: [
           ...state.bodyweightEntries,
-          { id: uid(), date, weight, unit },
+          { id: uid(), date, weight, unit, updatedAt: Date.now() },
         ],
       };
     });
@@ -684,7 +711,15 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
   addFolder: (name) => {
     const id = uid();
     set((state) => ({
-      folders: [...state.folders, { id, name: name.trim() || "New folder", createdAt: Date.now() }],
+      folders: [
+        ...state.folders,
+        {
+          id,
+          name: name.trim() || "New folder",
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        },
+      ],
     }));
     return id;
   },
@@ -713,6 +748,9 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
           name: name.trim() || "New workout",
           exercises: [],
           createdAt: Date.now(),
+          updatedAt: Date.now(),
+          position: state.templateWorkouts.filter((w) => w.folderId === folderId)
+            .length,
         },
       ],
     }));
@@ -729,7 +767,9 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
 
   deleteTemplateWorkout: (id) =>
     set((state) => ({
-      templateWorkouts: state.templateWorkouts.filter((w) => w.id !== id),
+      templateWorkouts: renumberDays(
+        state.templateWorkouts.filter((w) => w.id !== id),
+      ),
     })),
 
   duplicateTemplateWorkout: (id) => {
@@ -741,6 +781,7 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
       id: copyId,
       name: `${source.name} copy`,
       createdAt: Date.now(),
+      updatedAt: Date.now(),
       exercises: source.exercises.map((entry) => ({
         ...entry,
         id: uid(),
@@ -751,7 +792,7 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
       const at = state.templateWorkouts.findIndex((w) => w.id === id);
       const next = [...state.templateWorkouts];
       next.splice(at + 1, 0, copy);
-      return { templateWorkouts: next };
+      return { templateWorkouts: renumberDays(next) };
     });
     return copyId;
   },
@@ -767,8 +808,10 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
       const swapWith = siblings[from + direction];
       if (!swapWith) return {};
       return {
-        templateWorkouts: state.templateWorkouts.map((w) =>
-          w.id === id ? swapWith : w.id === swapWith.id ? moving : w,
+        templateWorkouts: renumberDays(
+          state.templateWorkouts.map((w) =>
+            w.id === id ? swapWith : w.id === swapWith.id ? moving : w,
+          ),
         ),
       };
     }),
@@ -783,14 +826,15 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
         templateId,
         (w) => ({
           ...w,
-          exercises: [
+          exercises: renumber([
             ...w.exercises,
             ...exerciseIds.map((exerciseId) => ({
               id: uid(),
               exerciseId,
               sets: [{ id: uid(), weight: 0, unit: state.unit, type: "working" as const }],
+              position: 0,
             })),
-          ],
+          ]),
         }),
       ),
     })),
@@ -802,7 +846,9 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
         templateId,
         (w) => ({
           ...w,
-          exercises: moveItem(w.exercises, templateExerciseId, direction),
+          exercises: renumber(
+            moveItem(w.exercises, templateExerciseId, direction),
+          ),
         }),
       ),
     })),
@@ -814,7 +860,9 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
         templateId,
         (w) => ({
           ...w,
-          exercises: w.exercises.filter((e) => e.id !== templateExerciseId),
+          exercises: renumber(
+            w.exercises.filter((e) => e.id !== templateExerciseId),
+          ),
         }),
       ),
     })),
@@ -884,8 +932,9 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
     const sessions = get().sessions;
     const id = uid();
     const exercises: SessionExercise[] =
-      template?.exercises.map((entry) => {
+      template?.exercises.map((entry, position) => {
         const mapped: SessionExercise = {
+          position,
           id: uid(),
           exerciseId: entry.exerciseId,
           machineBrand: entry.machineBrand ?? "",
@@ -933,6 +982,7 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
       exercises,
       templateId: template?.id,
       dayName: template?.name,
+      updatedAt: Date.now(),
     };
     set((state) => ({
       sessions: [session, ...state.sessions],
@@ -940,11 +990,14 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
     }));
     return id;
   },
-});
+};
+};
 
 const SAVE_DELAY_MS = 500;
 const deviceSaves = createDebouncedStorage(
-  createVersionedStorage(deviceStorage),
+  createVersionedStorage(deviceStorage, {
+    onNewerVersion: setNewerVersionBlocked,
+  }),
   SAVE_DELAY_MS,
 );
 

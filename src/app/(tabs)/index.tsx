@@ -11,7 +11,7 @@ import {
   SectionLabel,
   Title,
 } from "@/components/ui";
-import { formatDateTime, formatDaysAgo, formatWeight, lastDoneAt, sessionVolume } from "@/domain";
+import { formatDateTime, formatDaysAgo, formatWeight, lastDoneAt, latestFinishedSession, sessionVolume } from "@/domain";
 import { nextRoutineDay, workoutsThisWeek } from "@/progress";
 import { useAppStore } from "@/store";
 import { useNowOnFocus } from "@/use-now";
@@ -28,7 +28,7 @@ export default function LogScreen() {
   const templateWorkouts = useAppStore((s) => s.templateWorkouts);
 
   const activeSession = sessions.find((s) => s.id === activeSessionId);
-  const lastSession = sessions.find((s) => s.endedAt !== null);
+  const lastSession = latestFinishedSession(sessions);
   const now = useNowOnFocus();
   const next = nextRoutineDay(sessions, folders, templateWorkouts);
   const nextDoneAt = next ? lastDoneAt(sessions, next.template.id) : null;

@@ -50,8 +50,9 @@ function session(
     startedAt: (endedAt ?? at(2026, 12, 1)) - 3_600_000,
     endedAt,
     exercises: [
-      { id: `${id}-e`, exerciseId, machineBrand: brand, sets },
+      { id: `${id}-e`, exerciseId, machineBrand: brand, sets, position: 0 },
     ],
+    updatedAt: endedAt ?? 0,
     ...extra,
   };
 }
@@ -264,8 +265,8 @@ describe("formatDuration", () => {
 
 describe("nextRoutineDay", () => {
   const folders: Folder[] = [
-    { id: "f1", name: "Upper / Lower", createdAt: 1 },
-    { id: "f2", name: "Arms", createdAt: 2 },
+    { id: "f1", name: "Upper / Lower", createdAt: 1, updatedAt: 1 },
+    { id: "f2", name: "Arms", createdAt: 2, updatedAt: 2 },
   ];
   const day = (id: string, folderId: string, name: string): TemplateWorkout => ({
     id,
@@ -273,6 +274,8 @@ describe("nextRoutineDay", () => {
     folderId,
     exercises: [],
     createdAt: 1,
+    updatedAt: 1,
+    position: 0,
   });
   const templates = [
     day("ua", "f1", "Upper A"),
