@@ -144,7 +144,13 @@ describe("chartSeries", () => {
       150 * 8,
     ]);
     const oneRm = chartSeries(rows, "oneRepMax", "lb");
-    expect(oneRm.map((p) => p.at)).toEqual([at(2026, 12, 7), at(2026, 12, 9), at(2026, 12, 14)]);
+    // Points sit at the time each workout started; the fixture sessions run one hour.
+    const HOUR = 3_600_000;
+    expect(oneRm.map((p) => p.at)).toEqual([
+      at(2026, 12, 7) - HOUR,
+      at(2026, 12, 9) - HOUR,
+      at(2026, 12, 14) - HOUR,
+    ]);
     expect(oneRm[0].value).toBeCloseTo(155 * (1 + 5 / 30), 5);
   });
 
