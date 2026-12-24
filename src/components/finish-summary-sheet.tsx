@@ -32,6 +32,7 @@ export function FinishSummarySheet({
   exercises,
   recordBadges,
   onSave,
+  onDiscard,
   onClose,
 }: {
   session: Session;
@@ -42,6 +43,8 @@ export function FinishSummarySheet({
   /** The moment Finish was pressed, so the shown duration matches the saved one. */
   now: number;
   onSave: () => void;
+  /** Offered instead of Save when no set is done, since such a workout is not worth keeping. */
+  onDiscard: () => void;
   onClose: () => void;
 }) {
   const { done, total } = sessionSetCounts(session);
@@ -75,10 +78,21 @@ export function FinishSummarySheet({
         </View>
       )}
       {done === 0 && (
-        <Muted className="mt-3">No completed sets yet. You can still save it.</Muted>
+        <Muted className="mt-3">
+          No sets are marked done, so there is nothing to save. Discard the workout or keep logging.
+        </Muted>
       )}
       <View className="mt-4 gap-2">
-        <Button title="Save workout" className="w-full self-stretch" onPress={onSave} />
+        {done === 0 ? (
+          <Button
+            title="Discard workout"
+            variant="destructive"
+            className="w-full self-stretch"
+            onPress={onDiscard}
+          />
+        ) : (
+          <Button title="Save workout" className="w-full self-stretch" onPress={onSave} />
+        )}
         <Button
           title="Keep logging"
           variant="ghost"

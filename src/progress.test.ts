@@ -246,9 +246,9 @@ describe("week grouping", () => {
   it("counts this week's finished workouts", () => {
     const sessions = [
       session("open", null, []),
-      session("a", at(2026, 12, 22), []),
-      session("b", at(2026, 12, 21, 6), []),
-      session("c", at(2026, 12, 20, 22), []),
+      session("a", at(2026, 12, 22), [set(100, 5)]),
+      session("b", at(2026, 12, 21, 6), [set(100, 5)]),
+      session("c", at(2026, 12, 20, 22), [set(100, 5)]),
     ];
     expect(workoutsThisWeek(sessions, now)).toBe(2);
   });
@@ -281,7 +281,7 @@ describe("nextRoutineDay", () => {
     day("arms", "f2", "Arm day"),
   ];
   const done = (id: string, templateId: string | undefined, endedAt: number) =>
-    session(id, endedAt, [], { templateId });
+    session(id, endedAt, [set(100, 5)], { templateId });
 
   it("starts at the first day of the first routine before anything is done", () => {
     expect(nextRoutineDay([], folders, templates)?.template.id).toBe("ua");

@@ -7,6 +7,9 @@ import {
   adjustedRestEnd,
   generateWarmups,
   heaviestWorkingSet,
+  insertSetAt,
+  lastPerformanceFor,
+  matchingPrevSet,
   moveItem,
 } from "./domain";
 import type { WarmupStep } from "./domain";
@@ -53,10 +56,15 @@ function todayKey(): string {
   return `${now.getFullYear()}-${month}-${day}`;
 }
 
-/** Rebuild warmup sets from the heaviest working set, preserving reps/done by order. */
+/**
+ * Rebuild warmup sets from the heaviest working set, preserving reps/done by
+ * order. Warmups beyond the scheme's length are sets the person retyped as
+ * warmup, so they are kept unless the scheme itself shrank (`dropExtra`).
+ */
 function syncAutoWarmups(
   entry: SessionExercise,
   scheme: WarmupStep[],
+  dropExtra = false,
 ): SessionExercise {
   if (!entry.autoWarmups) return entry;
   const heaviest = heaviestWorkingSet(entry.sets);
@@ -75,8 +83,17 @@ function syncAutoWarmups(
       targetReps: g.targetReps,
     };
   });
+  const extras = dropExtra ? [] : oldWarmups.slice(generated.length);
   const working = entry.sets.filter((s) => s.type !== "warmup");
-  return { ...entry, sets: [...warmups, ...working] };
+  return { ...entry, sets: [...warmups, ...extras, ...working] };
+}
+
+/** The workout still open, so a second Start continues it instead of hiding it. */
+function openSessionId(state: Pick<AppState, "sessions" | "activeSessionId">): string | null {
+  const active = state.sessions.find(
+    (s) => s.id === state.activeSessionId && s.endedAt === null,
+  );
+  return active?.id ?? null;
 }
 
 export interface AppState {
@@ -154,12 +171,33 @@ export interface AppState {
   setReadiness: (sessionId: string, readiness: ReadinessCheckIn) => void;
   finishSession: (sessionId: string) => void;
   discardSession: (sessionId: string) => void;
-  /** Fix a set of a finished workout; unlike updateSet it never regenerates auto warmups. */
+  /** Fix a set of a finished workout, ticks included; unlike updateSet it never regenerates auto warmups. */
   editFinishedSet: (
     sessionId: string,
     sessionExerciseId: string,
     setId: string,
-    patch: Partial<Pick<SetEntry, "weight" | "unit" | "reps" | "type">>,
+    patch: Partial<Pick<SetEntry, "weight" | "unit" | "reps" | "type" | "done">>,
+  ) => void;
+  /** Add an empty working set to an exercise of a finished workout. */
+  addFinishedSet: (sessionId: string, sessionExerciseId: string) => void;
+  /** Remove a set from a finished workout. */
+  removeFinishedSet: (
+    sessionId: string,
+    sessionExerciseId: string,
+    setId: string,
+  ) => void;
+  /** Put a removed set back at its old place; auto warmups follow in an open workout. */
+  restoreSet: (
+    sessionId: string,
+    sessionExerciseId: string,
+    set: SetEntry,
+    index: number,
+  ) => void;
+  /** Change a finished workout's start and end; an end before the start is ignored. */
+  editFinishedTimes: (
+    sessionId: string,
+    startedAt: number,
+    endedAt: number,
   ) => void;
   /** Delete a finished workout; an open one is left for discardSession. */
   deleteFinishedSession: (sessionId: string) => void;
@@ -311,6 +349,8 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
     }),
 
   startSession: (startedAt) => {
+    const open = openSessionId(get());
+    if (open) return open;
     const id = uid();
     const session: Session = {
       id,
@@ -504,6 +544,91 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
       ),
     })),
 
+  addFinishedSet: (sessionId, sessionExerciseId) =>
+    set((state) => ({
+      sessions: state.sessions.map((session) =>
+        session.id !== sessionId || session.endedAt === null
+          ? session
+          : {
+              ...session,
+              exercises: session.exercises.map((entry) =>
+                entry.id !== sessionExerciseId
+                  ? entry
+                  : {
+                      ...entry,
+                      sets: [
+                        ...entry.sets,
+                        {
+                          id: uid(),
+                          weight: 0,
+                          unit: state.unit,
+                          reps: 0,
+                          done: false,
+                          type: "working" as const,
+                        },
+                      ],
+                    },
+              ),
+            },
+      ),
+    })),
+
+  removeFinishedSet: (sessionId, sessionExerciseId, setId) =>
+    set((state) => ({
+      sessions: state.sessions.map((session) =>
+        session.id !== sessionId || session.endedAt === null
+          ? session
+          : {
+              ...session,
+              exercises: session.exercises.map((entry) =>
+                entry.id !== sessionExerciseId
+                  ? entry
+                  : { ...entry, sets: entry.sets.filter((s) => s.id !== setId) },
+              ),
+            },
+      ),
+    })),
+
+  restoreSet: (sessionId, sessionExerciseId, restored, index) =>
+    set((state) => ({
+      sessions: updateSessionEntry(
+        state.sessions,
+        sessionId,
+        sessionExerciseId,
+        (entry) => {
+          if (entry.sets.some((s) => s.id === restored.id)) return entry;
+          const next: SessionExercise = {
+            ...entry,
+            sets: insertSetAt(entry.sets, restored, index),
+          };
+          const open =
+            state.sessions.find((s) => s.id === sessionId)?.endedAt === null;
+          return open && entry.autoWarmups && restored.type !== "warmup"
+            ? syncAutoWarmups(next, state.warmupScheme)
+            : next;
+        },
+      ),
+    })),
+
+  editFinishedTimes: (sessionId, startedAt, endedAt) =>
+    set((state) => {
+      if (
+        !Number.isFinite(startedAt) ||
+        !Number.isFinite(endedAt) ||
+        endedAt < startedAt
+      ) {
+        return {};
+      }
+      const target = state.sessions.find((s) => s.id === sessionId);
+      if (!target || target.endedAt === null) return {};
+      // Sessions are kept newest-first by start; a moved start must move the session too.
+      return {
+        sessions: state.sessions
+          .map((s) => (s.id === sessionId ? { ...s, startedAt, endedAt } : s))
+          .sort((a, b) => b.startedAt - a.startedAt),
+      };
+    }),
+
   deleteFinishedSession: (sessionId) =>
     set((state) => ({
       sessions: state.sessions.filter(
@@ -528,7 +653,7 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
           ? {
               ...session,
               exercises: session.exercises.map((e) =>
-                syncAutoWarmups(e, scheme),
+                syncAutoWarmups(e, scheme, true),
               ),
             }
           : session,
@@ -752,8 +877,11 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
     })),
 
   startSessionFromTemplate: (templateId) => {
+    const open = openSessionId(get());
+    if (open) return open;
     const template = get().templateWorkouts.find((w) => w.id === templateId);
     const scheme = get().warmupScheme;
+    const sessions = get().sessions;
     const id = uid();
     const exercises: SessionExercise[] =
       template?.exercises.map((entry) => {
@@ -780,6 +908,22 @@ const createAppState: StateCreator<AppState> = (set, get, api) => ({
             type: s.type ?? "working",
           })),
         };
+        // Last time's weights win; the routine's weights only seed a first time
+        // or a set last time did not have.
+        const last = lastPerformanceFor(
+          entry.exerciseId,
+          sessions,
+          undefined,
+          mapped.machineBrand,
+        );
+        if (last) {
+          mapped.sets = mapped.sets.map((set, i) => {
+            const prev = matchingPrevSet(mapped.sets, i, last.sets);
+            return prev && prev.weight > 0
+              ? { ...set, weight: prev.weight, unit: prev.unit }
+              : set;
+          });
+        }
         return mapped.autoWarmups ? syncAutoWarmups(mapped, scheme) : mapped;
       }) ?? [];
     const session: Session = {

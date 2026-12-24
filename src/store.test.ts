@@ -378,6 +378,7 @@ describe("persistence", () => {
       preWorkoutMeal: true,
       stress: "low",
     });
+    actions.finishSession(sessionId);
     actions.startSession(1_700_000_000_000);
     const secondSessionId = store.getState().activeSessionId!;
     actions.finishSession(secondSessionId);
@@ -427,7 +428,7 @@ describe("persistence", () => {
     )!;
     expect(restoredSession).toMatchObject({
       id: sessionId,
-      endedAt: null,
+      endedAt: expect.any(Number),
       exercises: [
         {
           exerciseId: customExercise.id,
@@ -702,6 +703,7 @@ describe("routine day and live workout fixes", () => {
     const session = useAppStore.getState().sessions.find((s) => s.id === sessionId)!;
     expect(session.templateId).toBe(lower);
     expect(session.templateId).not.toBe(upper);
+    useAppStore.getState().discardSession(sessionId);
     const blank = useAppStore.getState().startSession();
     expect(
       useAppStore.getState().sessions.find((s) => s.id === blank)!.templateId,

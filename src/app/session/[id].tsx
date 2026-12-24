@@ -1,7 +1,9 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, TextInput, View } from "react-native";
 import { FinishedExerciseCard } from "@/components/finished-exercise-card";
+import { UndoBar } from "@/components/undo-bar";
+import type { RemovedSet } from "@/components/undo-bar";
 import {
   Button,
   Card,
@@ -12,9 +14,12 @@ import {
   Title,
 } from "@/components/ui";
 import {
+  bodyweightExerciseIds,
+  formatClockTime,
   formatDateTime,
   formatWeight,
   lastPerformanceFor,
+  resolveWorkoutTimes,
   sessionSetCounts,
   sessionVolume,
 } from "@/domain";
@@ -32,12 +37,24 @@ export default function SessionDetailScreen() {
   const editFinishedSet = useAppStore((s) => s.editFinishedSet);
   const updateSessionExercise = useAppStore((s) => s.updateSessionExercise);
   const deleteFinishedSession = useAppStore((s) => s.deleteFinishedSession);
+  const addFinishedSet = useAppStore((s) => s.addFinishedSet);
+  const removeFinishedSet = useAppStore((s) => s.removeFinishedSet);
+  const restoreSet = useAppStore((s) => s.restoreSet);
+  const editFinishedTimes = useAppStore((s) => s.editFinishedTimes);
+  const [removed, setRemoved] = useState<RemovedSet | null>(null);
+  const dismissRemoved = useCallback(() => setRemoved(null), []);
+  // Typed text stays as typed ("9:") until it parses; null follows the saved time.
+  const [startDraft, setStartDraft] = useState<string | null>(null);
+  const [endDraft, setEndDraft] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   const badges = useMemo(
-    () => (session ? sessionRecordBadges(session, sessions) : new Map()),
-    [session, sessions],
+    () =>
+      session
+        ? sessionRecordBadges(session, sessions, bodyweightExerciseIds(exercises))
+        : new Map(),
+    [session, sessions, exercises],
   );
 
   if (!hydrated) return <LoadingState />;
@@ -50,6 +67,12 @@ export default function SessionDetailScreen() {
   }
 
   const finished = session.endedAt !== null;
+  const startText = startDraft ?? formatClockTime(session.startedAt);
+  const endText = endDraft ?? formatClockTime(session.endedAt ?? session.startedAt);
+  const commitTimes = (nextStart: string, nextEnd: string) => {
+    const times = resolveWorkoutTimes(session.startedAt, nextStart, nextEnd);
+    if (times) editFinishedTimes(session.id, times.startedAt, times.endedAt);
+  };
   const counts = sessionSetCounts(session);
 
   return (
@@ -90,6 +113,42 @@ export default function SessionDetailScreen() {
               </View>
             )}
           </View>
+          {finished && editing && (
+            <View className="mt-4 flex-row gap-3">
+              <View className="flex-1">
+                <Label>Started (24 h)</Label>
+                <TextInput
+                  className="mt-1.5 h-12 rounded-xl border border-line bg-inset px-3 text-base text-zinc-50 tabular-nums"
+                  value={startText}
+                  onChangeText={(text) => {
+                    setStartDraft(text);
+                    commitTimes(text, endText);
+                  }}
+                  placeholder="HH:MM"
+                  placeholderTextColor="#52525b"
+                  inputMode="numeric"
+                  maxLength={5}
+                  accessibilityLabel="Start time, 24 hour clock"
+                />
+              </View>
+              <View className="flex-1">
+                <Label>Ended (24 h)</Label>
+                <TextInput
+                  className="mt-1.5 h-12 rounded-xl border border-line bg-inset px-3 text-base text-zinc-50 tabular-nums"
+                  value={endText}
+                  onChangeText={(text) => {
+                    setEndDraft(text);
+                    commitTimes(startText, text);
+                  }}
+                  placeholder="HH:MM"
+                  placeholderTextColor="#52525b"
+                  inputMode="numeric"
+                  maxLength={5}
+                  accessibilityLabel="End time, 24 hour clock"
+                />
+              </View>
+            </View>
+          )}
           {finished && (
             <Button
               title={editing ? "Done editing" : "Edit workout"}
@@ -116,6 +175,18 @@ export default function SessionDetailScreen() {
             onChangeSet={(setId, patch) =>
               editFinishedSet(session.id, entry.id, setId, patch)
             }
+            onRemoveSet={(setId) => {
+              const index = entry.sets.findIndex((s) => s.id === setId);
+              if (index < 0) return;
+              setRemoved({
+                sessionId: session.id,
+                entryId: entry.id,
+                set: entry.sets[index],
+                index,
+              });
+              removeFinishedSet(session.id, entry.id, setId);
+            }}
+            onAddSet={() => addFinishedSet(session.id, entry.id)}
             onChangeNotes={(notes) =>
               updateSessionExercise(session.id, entry.id, { notes })
             }
@@ -131,6 +202,17 @@ export default function SessionDetailScreen() {
           />
         )}
       </ScrollView>
+
+      {removed && removed.sessionId === session.id && (
+        <UndoBar
+          message="Set removed"
+          onDismiss={dismissRemoved}
+          onUndo={() => {
+            restoreSet(removed.sessionId, removed.entryId, removed.set, removed.index);
+            setRemoved(null);
+          }}
+        />
+      )}
 
       <ConfirmDialog
         visible={confirmDeleteOpen}
