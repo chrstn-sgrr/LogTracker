@@ -1,3 +1,4 @@
+/// <reference types="node" />
 // Intent: LOGT-25 additions - swap for today, notes that follow an exercise, bodyweight
 // custom exercises, starter routines, pose pictures and the guide's 38 new exercises,
 // saved in the version 3 layout with updatedAt and deletedAt.
