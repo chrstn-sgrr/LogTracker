@@ -13,7 +13,7 @@ import {
   SectionLabel,
   Title,
 } from "@/components/ui";
-import { TrendChart } from "@/components/trend-chart";
+import { ProgressChart } from "@/components/progress-chart";
 import {
   convertWeight,
   countSessionsUsing,
@@ -30,6 +30,13 @@ import {
   splitRowsByBrand,
 } from "@/progress";
 import { useAppStore, useStoreHydrated } from "@/store";
+import {
+  chartMetricsFor,
+  chartSeries,
+  METRIC_LABELS,
+  repMaxes,
+} from "@/training-stats";
+import type { ChartMetric } from "@/training-stats";
 import { MUSCLE_GROUPS } from "@/types";
 
 function MetaRow({ label, value }: { label: string; value?: string }) {
@@ -70,6 +77,7 @@ export default function ExerciseDetailScreen() {
   const [renameOpen, setRenameOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [brandKey, setBrandKey] = useState<string | null>(null);
+  const [pickedMetric, setPickedMetric] = useState<ChartMetric | null>(null);
 
   const bodyweight = isBodyweightExercise(exercise);
   const rows = useMemo(
@@ -89,10 +97,18 @@ export default function ExerciseDetailScreen() {
     brandGroups.find((g) => normalizeBrand(g.brand) === brandKey) ??
     brandGroups[0];
 
-  const chartValues = (group?.rows ?? [])
-    .map((r) => (bodyweight ? r.bestReps : r.oneRepMax))
-    .filter((value) => value > 0)
-    .reverse();
+  const metrics = chartMetricsFor(bodyweight);
+  const metric =
+    pickedMetric && metrics.includes(pickedMetric) ? pickedMetric : metrics[0];
+  const series = chartSeries(group?.rows ?? [], metric, unit);
+  const formatMetric = (value: number) =>
+    metric === "bestReps" || metric === "totalReps"
+      ? `${Math.round(value)} reps`
+      : formatWeight(metric === "volume" ? Math.round(value) : value, unit);
+  const bests = useMemo(
+    () => repMaxes(id, sessions, unit),
+    [id, sessions, unit],
+  );
 
   if (!hydrated) return <LoadingState />;
   if (!exercise) {
@@ -165,6 +181,39 @@ export default function ExerciseDetailScreen() {
           </View>
         )}
 
+        {!bodyweight && bests.some((b) => b.weight !== null) && (
+          <Card>
+            <Label>Best weight for reps</Label>
+            <View className="mt-2">
+              {bests.map((best, i) => (
+                <View
+                  key={best.reps}
+                  className={`flex-row items-baseline justify-between py-2 ${
+                    i > 0 ? "border-t border-white/[0.06]" : ""
+                  }`}
+                >
+                  <Text className="text-sm text-zinc-300">
+                    {best.reps} {best.reps === 1 ? "rep" : "reps"}
+                  </Text>
+                  <Text className="text-sm font-semibold text-zinc-50 tabular-nums">
+                    {best.weight === null ? "—" : formatWeight(best.weight, unit)}
+                    {best.at !== null && (
+                      <Text className="font-normal text-zinc-500">
+                        {"  "}
+                        {new Date(best.at).toLocaleDateString(undefined, {
+                          month: "short",
+                          day: "numeric",
+                          year: "numeric",
+                        })}
+                      </Text>
+                    )}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </Card>
+        )}
+
         {group ? (
           <View className="gap-3">
             {brandGroups.length > 1 && (
@@ -179,11 +228,20 @@ export default function ExerciseDetailScreen() {
                 ))}
               </View>
             )}
-            {chartValues.length > 1 && (
+            {series.length > 1 && (
               <Card>
-                <Label>{bodyweight ? "Best reps over time" : "Estimated 1RM over time"}</Label>
-                <View className="mt-2">
-                  <TrendChart values={chartValues} height={96} />
+                <View className="flex-row flex-wrap gap-2">
+                  {metrics.map((m) => (
+                    <Chip
+                      key={m}
+                      label={METRIC_LABELS[m]}
+                      selected={m === metric}
+                      onPress={() => setPickedMetric(m)}
+                    />
+                  ))}
+                </View>
+                <View className="mt-3">
+                  <ProgressChart points={series} format={formatMetric} />
                 </View>
               </Card>
             )}
