@@ -87,7 +87,7 @@ The system must prioritize:
 |---|---|---|
 | Record-level database | Expo SQLite tables | Not built; SQLite is used only as a key-value store for the versioned JSON snapshot |
 | Accounts | Clerk (`@clerk/expo`, hosted authentication) | Built and optional: Settings has an Account section when `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` is set |
-| Cloud sync | Supabase PostgreSQL with Row-Level Security | Client configured in `src/supabase.ts` when its keys are set; no tables or sync yet |
+| Cloud sync | Supabase PostgreSQL with Row-Level Security | Client configured in `src/supabase.ts` when its keys are set; tables exist in `supabase/migrations`, no sync yet |
 | Remote state | TanStack Query | Not installed; only relevant if remote sync is added |
 | Forms and validation | React Hook Form and Zod | Not installed; current forms use local component state |
 | Secure storage | Expo SecureStore | Installed; holds Clerk's session token on phones |
@@ -456,15 +456,23 @@ Expo SQLite is used today only as a key-value store; SQL tables remain a candida
 
 Accounts use Clerk. Sign-in is optional, lives in Settings, and logging works signed out. The app uses Clerk's hosted authentication, which works in Expo Go; Clerk's native components need a development build and are not used. On the web build, Clerk's sign-in and sign-up modals replace the hosted browser session.
 
-A Supabase client exists in `src/supabase.ts`, created only when both Supabase values are set. Nothing reads or writes Supabase tables yet, and Supabase is not connected to Clerk sign-ins. Synchronization is not built; if it is added, the original technical direction can still guide it:
+A Supabase client exists in `src/supabase.ts`, created only when the Supabase URL, the Supabase publishable key and the Clerk key are all set. It sends Clerk's session token with every request (supabase-js `accessToken`), so `supabase.auth` is unavailable by design. Supabase trusts the Clerk development instance as a third-party provider, and Clerk's session claims carry `role=authenticated`. Nothing reads or writes the tables yet: no workout data leaves a device. Synchronization is not built; if it is added, the original technical direction can still guide it:
 
-- Clerk sessions as the identity for Supabase requests (not yet connected)
-- Supabase PostgreSQL with Row-Level Security for user-owned records
+- Clerk sessions as the identity for Supabase requests (connected; Supabase's own sign-ups and anonymous sign-ins are off)
+- Supabase PostgreSQL with Row-Level Security for user-owned records (see below)
 - Client-generated UUIDs, local-first writes, pending operation queues, controlled retry/backoff, and `updated_at`-based conflict resolution
 - Soft deletion and append-only treatment of completed sessions where practical
 - TanStack Query for remote state and sync status
 - Expo SecureStore for authentication tokens (already used by Clerk's token cache)
 - HTTPS-only traffic, server-side validation, and no service-role keys in the app
+
+### Database
+
+`supabase/` holds the migrations and pgTAP tests (`supabase/tests/database`). Seven tables hold one record type each, with sets nested inside the workout's JSON: `sessions`, `routine_folders`, `routine_days`, `custom_exercises`, `exercise_notes`, `bodyweight_entries` and `user_settings`. Every row has `user_id` (default: the token's `sub`, the Clerk user id), `updated_at`, `deleted_at` (a delete is a mark; `user_settings` has none, it is never deleted) and `server_updated_at`, and the primary key starts with `user_id`.
+
+- Row Level Security is on for every table. A signed-in user reads, adds and changes only rows whose `user_id` equals their token's `sub`; there is no delete policy and no grant to `anon`.
+- `private.guard_sync_row` runs before every write: it skips a copy older than the stored one, refuses `updated_at` more than five minutes ahead and stamps `server_updated_at`.
+- Run `npm run db:test` (needs the Supabase CLI's local database, `supabase db start`, and Docker or Podman) to run the policy tests; `npm run db:types` regenerates `src/sync/database.types.ts` from a full local stack (`supabase start`).
 
 Tailscale remains only a private development and staging aid, never a production user dependency.
 
@@ -506,7 +514,7 @@ The LLM should not directly control the workout. Premium intelligence must remai
 | UI styling | NativeWind 4 and Tailwind CSS 3 with a custom UI kit |
 | Client state | Zustand 5 with `persist` middleware |
 | Local persistence | Expo SQLite key-value store on phones, local storage on web; versioned JSON snapshot (schema version 3) split into entries; seeded exercises excluded |
-| Accounts and backend | Optional Clerk sign-in; Supabase client configured, no tables or sync |
+| Accounts and backend | Optional Clerk sign-in; Supabase client and RLS tables ready, no sync |
 | Exercise library | Generated from `@bryllim/workout-guide` plus custom exercises |
 | Set types | Working, warmup, dropset, AMRAP, failure, backoff |
 | Progression advice | Rule-based from readiness, joint pain, rep target, and history |

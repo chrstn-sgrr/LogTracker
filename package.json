@@ -47,6 +47,7 @@
     "eslint": "^9.39.5",
     "eslint-config-expo": "~57.0.2",
     "prettier-plugin-tailwindcss": "^0.8.1",
+    "supabase": "3.8.0",
     "typescript": "~6.0.3",
     "vitest": "^5.0.1"
   },
@@ -58,7 +59,9 @@
     "lint": "expo lint",
     "test": "vitest run",
     "e2e": "playwright test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "db:types": "supabase gen types --local --lang typescript > src/sync/database.types.ts",
+    "db:test": "supabase test db"
   },
   "private": true
 }
