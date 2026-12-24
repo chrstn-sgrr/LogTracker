@@ -7,7 +7,6 @@ import { WorkoutElapsed } from "@/components/workout-elapsed";
 import { UndoBar } from "@/components/undo-bar";
 import type { RemovedSet } from "@/components/undo-bar";
 import { LiveExerciseCard } from "@/components/live-exercise-card";
-import { SetColorKey } from "@/components/set-row";
 import { FinishSummarySheet } from "@/components/finish-summary-sheet";
 import { ReadinessSheet } from "@/components/readiness-sheet";
 import {
@@ -203,8 +202,6 @@ export default function WorkoutScreen() {
             onPress={() => setReadinessOpen(true)}
           />
         </View>
-
-        {session.exercises.length > 0 && <SetColorKey />}
 
         {session.exercises.length === 0 && (
           <EmptyState

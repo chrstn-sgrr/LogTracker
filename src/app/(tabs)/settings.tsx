@@ -8,6 +8,7 @@ import { backupFileName, parseBackup, serializeBackup } from "@/backup";
 import { CSV_FILE, pickBackupText, saveBackupFile } from "@/backup-files";
 import { buildHistoryCsv, csvFileName } from "@/export-csv";
 import { useExportStatus } from "@/export-status";
+import { SetColorKey } from "@/components/set-row";
 import { convertWeight, formatWeight } from "@/domain";
 import { selectPersistedState } from "@/persistence";
 import { useAppStore } from "@/store";
@@ -312,6 +313,17 @@ export default function SettingsScreen() {
             <Ionicons name="add" size={16} color={accentHex} />
             <Text className="text-sm font-semibold text-accent">Add step</Text>
           </Pressable>
+        </Card>
+
+        <Card>
+          <Title>Set box colors</Title>
+          <Muted className="mt-1">
+            While logging, the weight and reps boxes of each set are colored by how
+            the set compares with the same set last time.
+          </Muted>
+          <View className="mt-3">
+            <SetColorKey />
+          </View>
         </Card>
 
         <Card>
