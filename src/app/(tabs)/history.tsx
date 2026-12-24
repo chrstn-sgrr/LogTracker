@@ -1,6 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { MuscleSetsCard } from "@/components/muscle-sets-card";
+import { TrainingCalendar } from "@/components/training-calendar";
 import { EmptyState, Label, Muted } from "@/components/ui";
 import { formatDateTime, formatWeight, sessionSetCounts, sessionVolume } from "@/domain";
 import { formatDuration, groupSessionsByWeek, weekHeading } from "@/progress";
@@ -9,6 +11,7 @@ import { useNowOnFocus } from "@/use-now";
 
 export default function HistoryScreen() {
   const sessions = useAppStore((s) => s.sessions);
+  const exercises = useAppStore((s) => s.exercises);
   const unit = useAppStore((s) => s.unit);
   const now = useNowOnFocus();
   const weeks = groupSessionsByWeek(sessions);
@@ -16,6 +19,12 @@ export default function HistoryScreen() {
   return (
     <View className="flex-1 bg-zinc-950">
       <ScrollView contentContainerClassName="p-4">
+        {weeks.length > 0 && (
+          <View className="mb-5 gap-3">
+            <TrainingCalendar sessions={sessions} now={now} />
+            <MuscleSetsCard sessions={sessions} exercises={exercises} now={now} />
+          </View>
+        )}
         {weeks.length === 0 && (
           <EmptyState
             icon="time-outline"
