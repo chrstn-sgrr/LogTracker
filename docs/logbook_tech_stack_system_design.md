@@ -109,7 +109,7 @@ The system must prioritize:
                        │ selects state and calls actions
                        ▼
 ┌─────────────────────────────────────────────┐
-│         Zustand store (src/store.ts)        │
+│         Zustand store (src/store/)          │
 │                                             │
 │  AppState hydrated from local storage       │
 │  sessions · routines · exercises · settings │
@@ -119,7 +119,7 @@ The system must prioritize:
          ▼                          ▼
 ┌──────────────────────┐  ┌──────────────────────────────────┐
 │ Domain logic         │  │ Persistence (src/persistence.ts) │
-│ (src/domain.ts)      │  │ versioned snapshot · migration   │
+│ (src/domain/)        │  │ versioned snapshot · migration   │
 │ volume · highlights  │  │ custom exercises only · sanitize │
 │ warmups · readiness  │  └────────────────┬─────────────────┘
 │ recommendations      │                   │ device adapter
@@ -160,13 +160,13 @@ src/
 │   ├── live-exercise-card.tsx     # Exercise in the open workout: advice line, sets, More fold
 │   ├── routine-day-exercise-card.tsx  # Exercise in a routine day editor
 │   ├── finished-exercise-card.tsx # Read-only exercise in a finished workout
-│   ├── set-row.tsx                # Live, routine and finished set rows, inline weight field
+│   ├── set-row.tsx                # Re-exports the set rows in set-rows/
 │   ├── exercise-sheets.tsx        # Set type and rest pickers
 │   ├── exercise-targets.tsx       # Rep range and rest rows, shared meta patch type
 │   ├── exercise-card-header.tsx   # Name, move up/down, remove
 │   ├── finish-summary-sheet.tsx   # Totals shown before a workout is saved
 │   └── ui.tsx                 # Cards, sheets, buttons, inputs, segmented controls
-├── domain.ts                  # Pure workout and recommendation logic
+├── domain/                    # Pure workout and recommendation logic, one module per topic; set-types.ts holds the set type rules
 ├── persistence.ts             # Versioned snapshot schema, migration, storage wrapper, debounced saves
 ├── backup.ts                  # Export and import file format
 ├── backup-files.ts            # Save and pick backup files (web download, native share sheet)
@@ -176,7 +176,7 @@ src/
 ├── storage.native.ts          # Phone device adapter (SQLite kv-store, one-time copy from AsyncStorage)
 ├── record-stamps.ts           # updatedAt stamps and delete marks for every state change
 ├── storage-status.ts          # Newer-version write block, read by the banner
-├── store.ts                   # Zustand store, actions, persistence wiring
+├── store/                     # Zustand store: index.ts wires persistence; slices/ holds the session, routine, library and settings actions
 ├── types.ts                   # Data types and constants
 ├── seed.ts                    # Builds seeded exercises from guide data
 ├── guide-exercises.ts         # Generated from @bryllim/workout-guide
@@ -314,7 +314,7 @@ The default rest time is 90 seconds. Per-exercise rest can be set in the routine
 
 # 7. State Management
 
-`src/store.ts` exports one Zustand store, `useAppStore` (created by `createAppStore`), used directly by screens and components.
+`src/store/index.ts` exports one Zustand store, `useAppStore` (created by `createAppStore`), used directly by screens and components.
 
 State held in the store:
 
@@ -432,6 +432,7 @@ npm run lint
 npm run typecheck
 npm test
 npx expo export -p web # static web build in dist/
+npm run e2e            # Playwright journeys on that build
 ```
 
 - No environment variable is required. `.env.example` lists the optional names (`EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY`, `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_KEY`); real values live in the git-ignored `.env.local`. Without them the app runs signed out and without a Supabase client, which is how CI and the Vercel web build run.

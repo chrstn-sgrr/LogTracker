@@ -29,9 +29,11 @@ which Expo Go includes.
 npm run lint
 npm run typecheck
 npm test           # vitest
+npx expo export -p web && npm run e2e   # Playwright journeys on the web build
 ```
 
-CI runs the same three on every pull request and on pushes to `main`.
+CI runs the same three on every pull request and on pushes to `main`, and the
+journeys on the web build in a separate job.
 
 ## Export and import your data
 
@@ -56,8 +58,9 @@ first launch of the new version, with every link kept.
 ## Layout
 
 - `src/app/` – Expo Router screens
-- `src/store.ts` – Zustand store; `src/persistence.ts` – sanitizing, migrations and debounced saves
+- `src/store/` – Zustand store: `index.ts` wires persistence, and `slices/` holds the session, routine, library and settings actions; `src/persistence.ts` – sanitizing, migrations and debounced saves
 - `src/backup.ts` – export and import format; `src/export-csv.ts` – history CSV
-- `src/domain.ts` – workout math (volume, warmups, recommendations)
+- `src/domain/` – workout math by topic: history, sets and set types, warmups, readiness, recommendations, rest, exercise groups and workout times
+- `e2e/` – Playwright journeys (start, log, finish, history) run by `npm run e2e`
 - `scripts/import-workout-guide.mjs` – regenerates the exercise library
 - `docs/` – design notes

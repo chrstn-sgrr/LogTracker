@@ -1,35 +1,12 @@
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { SetType } from "@/types";
-import { REST_OPTIONS, formatRestDuration } from "@/domain";
+import { REST_OPTIONS, SET_TYPE_OPTIONS, formatRestDuration } from "@/domain";
 import { Sheet } from "@/components/ui";
 import { useAppStore } from "@/store";
 import { getAccentPreset } from "@/theme";
 
-export const SET_TYPE_OPTIONS: {
-  value: SetType;
-  label: string;
-  description: string;
-}[] = [
-  { value: "working", label: "Working set", description: "Standard working set" },
-  {
-    value: "warmup",
-    label: "Warmup",
-    description: "Excluded from volume and progression",
-  },
-  {
-    value: "dropset",
-    label: "Drop set",
-    description: "Lighter set right after a working set",
-  },
-  { value: "amrap", label: "AMRAP", description: "As many reps as possible" },
-  { value: "failure", label: "Failure", description: "Taken to muscular failure" },
-  {
-    value: "backoff",
-    label: "Back off set",
-    description: "Lighter working set after the top set",
-  },
-];
+export { SET_TYPE_OPTIONS };
 
 export function TypeSheet({
   value,
@@ -117,9 +94,7 @@ export function RestSheet({
             >
               <Text
                 className={`text-base tabular-nums ${
-                  seconds === value
-                    ? "font-bold text-zinc-50"
-                    : "text-zinc-300"
+                  seconds === value ? "font-bold text-zinc-50" : "text-zinc-300"
                 }`}
               >
                 {formatRestDuration(seconds)}
