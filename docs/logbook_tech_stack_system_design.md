@@ -26,7 +26,7 @@ The current product scope covers:
 
 Nutrition tracking — including food logging, calorie and macronutrient tracking, barcode scanning, and custom food creation — is **out of scope for LogTracker for now**.
 
-The MVP does not include AI coaching or synchronization; accounts (Clerk) are optional. The architecture should remain able to add optional synchronization or more advanced intelligence without requiring a complete rewrite.
+The MVP does not include AI coaching; accounts (Clerk) are optional and signing in syncs workout data through Supabase. The architecture should remain able to add optional synchronization or more advanced intelligence without requiring a complete rewrite.
 
 ---
 
@@ -87,7 +87,7 @@ The system must prioritize:
 |---|---|---|
 | Record-level database | Expo SQLite tables | Not built; SQLite is used only as a key-value store for the versioned JSON snapshot |
 | Accounts | Clerk (`@clerk/expo`, hosted authentication) | Built and optional: Settings has an Account section when `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` is set |
-| Cloud sync | Supabase PostgreSQL with Row-Level Security | Client configured in `src/supabase.ts` when its keys are set; tables exist in `supabase/migrations`, no sync yet |
+| Cloud sync | Supabase PostgreSQL with Row-Level Security | Client in `src/supabase.ts` when its keys are set; tables in `supabase/migrations`; signed-in sync in `src/sync/` (section 13.2) |
 | Remote state | TanStack Query | Not installed; only relevant if remote sync is added |
 | Forms and validation | React Hook Form and Zod | Not installed; current forms use local component state |
 | Secure storage | Expo SecureStore | Installed; holds Clerk's session token on phones |
@@ -131,7 +131,7 @@ The system must prioritize:
                             └──────────────────────────────────┘
 ```
 
-There is no synchronization code. The only network calls are Clerk's, and only when its key is set. A versioned JSON snapshot of sessions, the active session, routines, custom exercises, bodyweight entries, and settings is written through Zustand's `persist` middleware to the Expo SQLite key-value store on Android/iOS and `window.localStorage` on web, split into entries (see section 13.1). The 288 seeded exercises are not saved; they are rebuilt from the app bundle on load and merged ahead of restored custom exercises. A fresh install or cleared storage starts from defaults.
+The only network calls are Clerk's and, for a signed-in person with the Supabase keys set, the sync's (section 13.2). Signed out, or without keys, nothing leaves the device. A versioned JSON snapshot of sessions, the active session, routines, custom exercises, bodyweight entries, and settings is written through Zustand's `persist` middleware to the Expo SQLite key-value store on Android/iOS and `window.localStorage` on web, split into entries (see section 13.1). The 288 seeded exercises are not saved; they are rebuilt from the app bundle on load and merged ahead of restored custom exercises. A fresh install or cleared storage starts from defaults.
 
 ---
 
@@ -175,7 +175,8 @@ src/
 ├── storage.ts                 # Web device adapter (local storage)
 ├── storage.native.ts          # Phone device adapter (SQLite kv-store, one-time copy from AsyncStorage)
 ├── record-stamps.ts           # updatedAt stamps and delete marks for every state change
-├── storage-status.ts          # Newer-version write block, read by the banner
+├── storage-status.ts          # Newer-version write block, read by the banner and the sync
+├── sync/                      # Signed-in sync: row mapping, merge, engine, Supabase client, runner
 ├── store/                     # Zustand store: index.ts wires persistence; slices/ holds the session, routine, library and settings actions
 ├── types.ts                   # Data types and constants
 ├── seed.ts                    # Builds seeded exercises from guide data
@@ -380,7 +381,7 @@ Current client-side behavior:
 - Bodyweight input rejects non-positive or non-numeric values.
 - Rep input strips non-digits; empty values become zero.
 - Finishing a workout with no completed sets and discarding a workout both require confirmation.
-- Changing settings or sets updates the store synchronously and schedules a local snapshot write; no remote failures exist yet.
+- Changing settings or sets updates the store synchronously and schedules a local snapshot write; a failed sync never touches that path.
 
 Local persistence behavior:
 
@@ -388,10 +389,10 @@ Local persistence behavior:
 - Outdated snapshots are migrated to the current schema version and written back. Snapshots written by a newer schema version are ignored and left untouched rather than overwritten blindly.
 - A failed write keeps typed values in the store, and the next state change retries it. A failed read, a missing year entry or a newer-version snapshot turns saving off so stored data is never overwritten; the "Changes are not saved" banner says which, and Replace data lifts it. A banner for a failed write is not implemented yet.
 
-If cloud sync is added later:
+Cloud sync (section 13.2) follows these rules:
 
-- Keep local records on sync failure and retry automatically later without blocking logging.
-- Preserve unsynchronized local data if an authentication session expires, and resume after sign-in.
+- Local records stay on a sync failure; the sync retries later at growing intervals and never blocks logging.
+- Unsynchronized local data is kept if the authentication session expires, and syncing resumes after sign-in.
 
 ---
 
@@ -404,6 +405,7 @@ The current automated test suite uses Vitest 5 and covers these files:
 - `src/storage-v3.test.ts`: version 3 migration from a real version 2 snapshot, entry sizes, the load gate, the newer-version block, delete marks, ordering and positions.
 - `src/backup.test.ts`: export and import round trip, version 1 backup migration, and rejection of invalid files.
 - `src/uid.test.ts`: UUID formatting.
+- `src/sync/sync.test.ts`: row mapping round trips from the migrated version 2 fixture, the merge rules (newer wins, delete marks, one weigh-in per day), and the engine against a stand-in server: first sign-in, open workouts, offline retries, refused rows, account switch, sign-out and import.
 - `src/store.test.ts`: building routines and templates, starting sessions from templates, warmup generation and sync, readiness and joint-pain storage, template snapshot behavior, accent presets, corner toggle, bodyweight logging rules, and versioned persistence (reload round-trip with seed-exercise exclusion, version 0 and unversioned migration, corrupt-data reset, malformed-field fallback, and newer-version handling).
 
 There are no component, screen, or end-to-end tests yet. Keep unit tests focused on pure domain logic and store transitions; add component or end-to-end coverage when a change needs behavior that unit tests cannot see.
@@ -456,7 +458,7 @@ Expo SQLite is used today only as a key-value store; SQL tables remain a candida
 
 Accounts use Clerk. Sign-in is optional, lives in Settings, and logging works signed out. The app uses Clerk's hosted authentication, which works in Expo Go; Clerk's native components need a development build and are not used. On the web build, Clerk's sign-in and sign-up modals replace the hosted browser session.
 
-A Supabase client exists in `src/supabase.ts`, created only when the Supabase URL, the Supabase publishable key and the Clerk key are all set. It sends Clerk's session token with every request (supabase-js `accessToken`), so `supabase.auth` is unavailable by design. Supabase trusts the Clerk development instance as a third-party provider, and Clerk's session claims carry `role=authenticated`. Nothing reads or writes the tables yet: no workout data leaves a device. Synchronization is not built; if it is added, the original technical direction can still guide it:
+A Supabase client exists in `src/supabase.ts`, created only when the Supabase URL, the Supabase publishable key and the Clerk key are all set. It sends Clerk's session token with every request (supabase-js `accessToken`), so `supabase.auth` is unavailable by design. Supabase trusts the Clerk development instance as a third-party provider, and Clerk's session claims carry `role=authenticated`. The sync below reads and writes the tables. The original technical direction still guides it:
 
 - Clerk sessions as the identity for Supabase requests (connected; Supabase's own sign-ups and anonymous sign-ins are off)
 - Supabase PostgreSQL with Row-Level Security for user-owned records (see below)
@@ -465,6 +467,19 @@ A Supabase client exists in `src/supabase.ts`, created only when the Supabase UR
 - TanStack Query for remote state and sync status
 - Expo SecureStore for authentication tokens (already used by Clerk's token cache)
 - HTTPS-only traffic, server-side validation, and no service-role keys in the app
+
+### Sync
+
+Signing in is what turns sync on; it runs only with the Clerk and Supabase keys set and a person signed in. `src/sync/` holds it: `rows.ts` maps records to table rows and back, `merge.ts` applies downloaded records, `engine.ts` decides what to download and upload, `supabase-client.ts` talks to Supabase, and `sync-runner.tsx` starts it from Clerk's sign-in, returning to the app and regaining the network.
+
+What syncs: finished workouts, routines and their days, custom exercises, exercise notes, weigh-ins, the unit and the warmup steps. What never uploads: built-in exercises (they ship with the app), the open workout and its rest timer, the accent and the corners. A workout uploads once finished. The version 3 snapshot format is unchanged.
+
+- **Rules.** The newer `updatedAt` wins per record, without restamping a downloaded copy; the database also refuses an older copy. A delete mark travels like any edit and moves the record to the trash on the other device, and a later edit can bring a deleted record back. Two weigh-ins on one day keep the newer and mark the other deleted. The unit and warmup steps carry no timestamp in the snapshot, so the sync stamps them when it sees them change; a device that never customized them does not overwrite the account's.
+- **When.** A sync downloads, then uploads. It runs on launch, when the app returns to the front or the network returns, on sign-in, three seconds after a change that has something to upload, and on Sync now. It waits for the snapshot to be read and stays off while the not-saved banner shows. Logging never waits for it: a failure keeps local data and retries after 5 s, 10 s, 20 s and so on, up to five minutes.
+- **What this device knows.** Per account, a separate storage key (`logtracker.sync.account.<user id>`) keeps, for each table, the newest `server_updated_at` read (the next download starts two minutes before it, so a late commit is not missed), the `updatedAt` last uploaded or downloaded for each record (a record uploads when its own differs), and the last sync time. `logtracker.sync.device` names the account that last synced on this device. Losing either only costs a re-read.
+- **Accounts.** The first sign-in on a device that never synced merges both ways. A device last synced with another account asks: add its workouts to the new account, or replace them with the account's (the open workout stays). Signing out keeps the data on the device and warns when changes have not uploaded. Replace data while signed in (an import) restamps the imported records, so the import becomes the account's data.
+- **Account card.** Settings shows the last sync time, Syncing, an offline or error line with Try again, and Sync now. Signed out, it says signing in backs up and syncs.
+- **Limits.** A row the database refuses for its data (a check or type error) is skipped and counted on the card, and the rest still upload. Older app versions may drop fields they do not know when they edit a record.
 
 ### Database
 
@@ -514,7 +529,7 @@ The LLM should not directly control the workout. Premium intelligence must remai
 | UI styling | NativeWind 4 and Tailwind CSS 3 with a custom UI kit |
 | Client state | Zustand 5 with `persist` middleware |
 | Local persistence | Expo SQLite key-value store on phones, local storage on web; versioned JSON snapshot (schema version 3) split into entries; seeded exercises excluded |
-| Accounts and backend | Optional Clerk sign-in; Supabase client and RLS tables ready, no sync |
+| Accounts and backend | Optional Clerk sign-in; signed-in workout data syncs through Supabase tables with RLS |
 | Exercise library | Generated from `@bryllim/workout-guide` plus custom exercises |
 | Set types | Working, warmup, dropset, AMRAP, failure, backoff |
 | Progression advice | Rule-based from readiness, joint pain, rep target, and history |
@@ -531,10 +546,9 @@ The LLM should not directly control the workout. Premium intelligence must remai
 The following should be finalized as the app grows:
 
 - Whether and when durable records move from the versioned JSON snapshot to SQLite tables or another record-level store
-- Whether and when cloud sync or accounts are added
 - Whether to keep the custom bodyweight chart or adopt a charting library
-- Background sync limitations on Android and iOS, if sync is added
-- Conflict-resolution details for multi-device use, if sync is added
+- Background sync on Android and iOS: sync runs only while the app is open
+- Live updates between devices (Supabase Realtime) and deleting cloud data from the app
 - Analytics and crash-reporting providers
 - Subscription platform for any future premium tier
 - Minimum supported Android and iOS versions

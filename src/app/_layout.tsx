@@ -15,6 +15,7 @@ import { StorageBanner } from "@/components/storage-banner";
 import { useFlushSavesOnBackground } from "@/use-flush-saves";
 import { getAccentPreset } from "@/theme";
 import { clerkEnabled, clerkPublishableKey } from "@/clerk";
+import { SyncRunner } from "@/sync/sync-runner";
 
 /** Wider screens get a phone-width column; on phones it fills the screen. */
 const COLUMN_STYLE = {
@@ -75,6 +76,7 @@ function AppLayout() {
     >
       <StatusBar style="light" />
       <RestWatcher />
+      {clerkEnabled ? <SyncRunner /> : null}
       <View style={COLUMN_STYLE}>
       <StorageBanner />
       <Stack

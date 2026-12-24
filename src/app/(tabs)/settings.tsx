@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Linking, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { AccountCard } from "@/components/account-card";
+import { syncEngine } from "@/sync/runtime";
 import { TrendChart } from "@/components/trend-chart";
 import { Card, IconButton, Label, Muted, Segmented, Title } from "@/components/ui";
 import { backupFileName, parseBackup, serializeBackup } from "@/backup";
@@ -40,7 +41,7 @@ type ImportState =
   | { kind: "idle" }
   | { kind: "error"; message: string }
   | { kind: "review"; parsed: Extract<BackupParse, { ok: true }> }
-  | { kind: "done" };
+  | { kind: "done"; synced: boolean };
 
 function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -138,7 +139,11 @@ function DataCard() {
         <Text className="mt-1 text-sm text-red-400">{importState.message}</Text>
       )}
       {importState.kind === "done" && (
-        <Text className="mt-1 text-sm text-accent">Imported. Local data replaced.</Text>
+        <Text className="mt-1 text-sm text-accent">
+          {importState.synced
+            ? "Imported. This is now your account's data too, and it syncs next."
+            : "Imported. Local data replaced."}
+        </Text>
       )}
       {importState.kind === "review" && summary && (
         <View className="mt-2 rounded-xl bg-inset p-3">
@@ -150,8 +155,9 @@ function DataCard() {
             {summary.inProgress ? ", plus a workout in progress" : ""}.
           </Text>
           <Muted className="mt-1">
-            Importing replaces all data on this device. Export first if you
-            want to keep it.
+            {syncEngine?.isSignedIn()
+              ? "Importing replaces all data on this device and becomes your account's data. Export first if you want to keep it."
+              : "Importing replaces all data on this device. Export first if you want to keep it."}
           </Muted>
           <View className="mt-3 flex-row gap-2">
             <Pressable
@@ -164,7 +170,10 @@ function DataCard() {
             <Pressable
               onPress={() => {
                 replaceData(importState.parsed.state);
-                setImportState({ kind: "done" });
+                // Signed in, the import becomes the account's data too.
+                const synced = syncEngine?.isSignedIn() ?? false;
+                if (synced) syncEngine?.adoptReplacedData();
+                setImportState({ kind: "done", synced });
               }}
               accessibilityRole="button"
               className="h-11 flex-1 items-center justify-center rounded-xl bg-accent active:opacity-80"

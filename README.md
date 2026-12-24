@@ -10,7 +10,7 @@ the web from one codebase.
 
 All data is saved on the device (Expo's SQLite key-value store on iOS and
 Android, local storage on the web), with workouts kept in one entry per year.
-There is no account or server yet.
+Signing in is optional. With the Clerk and Supabase keys set (see `.env.example`), a signed-in person's finished workouts, routines, custom exercises, notes, weigh-ins and settings sync through Supabase; without keys, or signed out, everything stays on the device.
 
 ## Run it
 
