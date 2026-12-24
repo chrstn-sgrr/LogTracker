@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Linking, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { AccountCard } from "@/components/account-card";
 import { TrendChart } from "@/components/trend-chart";
 import { Card, IconButton, Label, Muted, Segmented, Title } from "@/components/ui";
 import { backupFileName, parseBackup, serializeBackup } from "@/backup";
@@ -169,6 +170,8 @@ export default function SettingsScreen() {
   return (
     <View className="flex-1 bg-zinc-950">
       <ScrollView contentContainerClassName="gap-4 p-4">
+        <AccountCard />
+
         <Card>
           <Title>Accent color</Title>
           <Muted className="mt-1">Applies across the app instantly.</Muted>
