@@ -25,6 +25,8 @@ import {
 } from "./persistence";
 import type { GuardedStorage, PersistedState, Trash } from "./persistence";
 import { stampChanges } from "./record-stamps";
+import { isTimedKind, setKindOf } from "./set-kinds";
+import { STARTER_ROUTINES } from "./starter-routines";
 import { setWriteBlock } from "./storage-status";
 import { createSeedExercises } from "./seed";
 import { deviceStorage } from "./storage";
@@ -32,6 +34,8 @@ import { DEFAULT_ACCENT_ID, getAccentPreset } from "./theme";
 import type {
   BodyweightEntry,
   Exercise,
+  ExerciseNote,
+  ExerciseType,
   Folder,
   MuscleGroup,
   ReadinessCheckIn,
@@ -39,6 +43,7 @@ import type {
   SessionExercise,
   SetEntry,
   SetType,
+  SetValuePatch,
   TemplateExercise,
   TemplateSet,
   TemplateWorkout,
@@ -93,6 +98,24 @@ function syncAutoWarmups(
   return { ...entry, sets: [...warmups, ...extras, ...working] };
 }
 
+/** The note that follows an exercise everywhere, or undefined when none was written. */
+function noteFor(notes: ExerciseNote[], exerciseId: string): string | undefined {
+  return notes.find((n) => n.id === exerciseId)?.text;
+}
+
+/** The notes list with `text` saved for the exercise, added or changed. */
+function withNote(
+  notes: ExerciseNote[],
+  exerciseId: string,
+  text: string,
+): ExerciseNote[] {
+  const existing = notes.find((n) => n.id === exerciseId);
+  if (existing?.text === text) return notes;
+  return existing
+    ? notes.map((n) => (n.id === exerciseId ? { ...n, text } : n))
+    : [...notes, { id: exerciseId, text, updatedAt: Date.now() }];
+}
+
 /** The workout still open, so a second Start continues it instead of hiding it. */
 function openSessionId(state: Pick<AppState, "sessions" | "activeSessionId">): string | null {
   const active = state.sessions.find(
@@ -114,6 +137,8 @@ export interface AppState {
   bodyweightEntries: BodyweightEntry[];
   folders: Folder[];
   templateWorkouts: TemplateWorkout[];
+  /** One note per exercise, shown on it in every routine day and workout. */
+  exerciseNotes: ExerciseNote[];
   /** Deleted records, kept out of every view and saved for a later sync. */
   trash: Trash;
 
@@ -121,12 +146,34 @@ export interface AppState {
     name: string,
     muscleGroup: MuscleGroup,
     isMachine?: boolean,
+    exerciseType?: ExerciseType,
   ) => void;
-  /** Rename or regroup a custom exercise; built-in exercises are left alone. */
+  /** Rename, regroup or retype a custom exercise; built-in exercises are left alone. */
   updateCustomExercise: (
     id: string,
-    patch: { name?: string; muscleGroup?: MuscleGroup },
+    patch: {
+      name?: string;
+      muscleGroup?: MuscleGroup;
+      exerciseType?: ExerciseType;
+    },
   ) => void;
+  /**
+   * Set the note that follows an exercise into every routine day and
+   * workout. An empty text clears it, which also hides older per-day notes.
+   */
+  setExerciseNote: (exerciseId: string, text: string) => void;
+  /**
+   * Replace an exercise in an open workout for today only. The routine day
+   * keeps its planned exercise; the set count carries over, values start
+   * from the new exercise's last time.
+   */
+  swapSessionExercise: (
+    sessionId: string,
+    sessionExerciseId: string,
+    exerciseId: string,
+  ) => void;
+  /** Add a starter routine as a new routine folder; returns its id. */
+  addStarterRoutine: (starterId: string) => string | null;
   /**
    * Delete a custom exercise. Workouts keep its entries under the saved name;
    * routine days drop it, since a day cannot be started from a missing exercise.
@@ -155,9 +202,8 @@ export interface AppState {
     sessionId: string,
     sessionExerciseId: string,
     setId: string,
-    patch: Partial<
-      Pick<SetEntry, "weight" | "unit" | "reps" | "done" | "type" | "jointPain">
-    >,
+    patch: SetValuePatch &
+      Partial<Pick<SetEntry, "done" | "type" | "jointPain">>,
   ) => void;
   removeSet: (sessionId: string, sessionExerciseId: string, setId: string) => void;
   updateSessionExercise: (
@@ -183,7 +229,7 @@ export interface AppState {
     sessionId: string,
     sessionExerciseId: string,
     setId: string,
-    patch: Partial<Pick<SetEntry, "weight" | "unit" | "reps" | "type" | "done">>,
+    patch: SetValuePatch & Partial<Pick<SetEntry, "type" | "done">>,
   ) => void;
   /** Add an empty working set to an exercise of a finished workout. */
   addFinishedSet: (sessionId: string, sessionExerciseId: string) => void;
@@ -240,7 +286,12 @@ export interface AppState {
     templateId: string,
     templateExerciseId: string,
     setId: string,
-    patch: Partial<Pick<TemplateSet, "weight" | "unit" | "type">>,
+    patch: Partial<
+      Pick<
+        TemplateSet,
+        "weight" | "unit" | "type" | "seconds" | "distanceM" | "assistance"
+      >
+    >,
   ) => void;
   updateTemplateExercise: (
     templateId: string,
@@ -301,6 +352,7 @@ const createAppState: StateCreator<AppState> = (rawSet, get, api) => {
   bodyweightEntries: [],
   folders: [],
   templateWorkouts: [],
+  exerciseNotes: [],
   trash: emptyTrash(),
 
   startRest: (seconds, now = Date.now()) =>
@@ -316,7 +368,7 @@ const createAppState: StateCreator<AppState> = (rawSet, get, api) => {
 
   clearRest: () => set({ restEndsAt: null }),
 
-  addCustomExercise: (name, muscleGroup, isMachine) =>
+  addCustomExercise: (name, muscleGroup, isMachine, exerciseType) =>
     set((state) => ({
       exercises: [
         ...state.exercises,
@@ -326,6 +378,7 @@ const createAppState: StateCreator<AppState> = (rawSet, get, api) => {
           muscleGroup,
           isCustom: true,
           isMachine: isMachine ?? false,
+          ...(exerciseType && exerciseType !== "weight_reps" ? { exerciseType } : {}),
           createdAt: Date.now(),
           updatedAt: Date.now(),
         },
@@ -341,9 +394,126 @@ const createAppState: StateCreator<AppState> = (rawSet, get, api) => {
           ...e,
           ...(name ? { name } : {}),
           ...(patch.muscleGroup ? { muscleGroup: patch.muscleGroup } : {}),
+          ...(patch.exerciseType
+            ? {
+                exerciseType:
+                  patch.exerciseType === "weight_reps" ? undefined : patch.exerciseType,
+              }
+            : {}),
         };
       }),
     })),
+
+  setExerciseNote: (exerciseId, text) =>
+    set((state) => {
+      const exerciseNotes = withNote(state.exerciseNotes, exerciseId, text);
+      return exerciseNotes === state.exerciseNotes ? {} : { exerciseNotes };
+    }),
+
+  swapSessionExercise: (sessionId, sessionExerciseId, exerciseId) =>
+    set((state) => {
+      const target = state.exercises.find((e) => e.id === exerciseId);
+      const session = state.sessions.find((s) => s.id === sessionId);
+      if (!target || !session || session.endedAt !== null) return {};
+      return {
+        sessions: updateSessionEntry(
+          state.sessions,
+          sessionId,
+          sessionExerciseId,
+          (entry) => {
+            if (entry.exerciseId === exerciseId) return entry;
+            const planned = entry.swappedFromExerciseId ?? entry.exerciseId;
+            const kind = setKindOf(target);
+            const working = entry.sets.filter((s) => s.type !== "warmup");
+            const last = lastPerformanceFor(
+              exerciseId,
+              state.sessions,
+              session.startedAt,
+              "",
+            );
+            const fresh: SetEntry[] = Array.from(
+              { length: Math.max(1, working.length) },
+              (_, i) => ({
+                id: uid(),
+                weight: 0,
+                unit: state.unit,
+                reps: 0,
+                done: false,
+                type: working[i]?.type ?? "working",
+              }),
+            );
+            const sets = fresh.map((blank, i) => {
+              const prev = last ? matchingPrevSet(fresh, i, last.sets) : null;
+              if (!prev) return blank;
+              if (kind === "assisted_bodyweight") {
+                return { ...blank, assistance: prev.assistance ?? 0, unit: prev.unit };
+              }
+              return kind === "weight_reps" || kind === "bodyweight_reps"
+                ? { ...blank, weight: prev.weight, unit: prev.unit }
+                : blank;
+            });
+            const next: SessionExercise = {
+              ...entry,
+              exerciseId,
+              exerciseName: undefined,
+              machineBrand: "",
+              notes: noteFor(state.exerciseNotes, exerciseId) ?? "",
+              swappedFromExerciseId: planned === exerciseId ? undefined : planned,
+              autoWarmups: kind === "weight_reps" ? entry.autoWarmups : false,
+              sets,
+            };
+            if (isTimedKind(kind)) {
+              next.targetRepMin = undefined;
+              next.targetRepMax = undefined;
+            }
+            return next.autoWarmups ? syncAutoWarmups(next, state.warmupScheme) : next;
+          },
+        ),
+      };
+    }),
+
+  addStarterRoutine: (starterId) => {
+    const starter = STARTER_ROUTINES.find((r) => r.id === starterId);
+    if (!starter) return null;
+    const folderId = uid();
+    const now = Date.now();
+    set((state) => {
+      const known = new Set(state.exercises.map((e) => e.id));
+      const days: TemplateWorkout[] = starter.days.map((day, position) => ({
+        id: uid(),
+        folderId,
+        name: day.name,
+        createdAt: now,
+        updatedAt: now,
+        position,
+        exercises: day.exercises
+          .filter((x) => known.has(`guide:${x.slug}`))
+          .map((x, place) => ({
+            id: uid(),
+            exerciseId: `guide:${x.slug}`,
+            position: place,
+            ...(x.repMin ? { repMin: x.repMin } : {}),
+            ...(x.repMax ? { repMax: x.repMax } : {}),
+            notes: noteFor(state.exerciseNotes, `guide:${x.slug}`),
+            sets: Array.from({ length: x.sets }, () => ({
+              id: uid(),
+              weight: 0,
+              unit: state.unit,
+              type: "working" as const,
+              ...(x.seconds ? { seconds: x.seconds } : {}),
+            })),
+          })),
+      }));
+      return {
+        folders: [
+          ...state.folders,
+          { id: folderId, name: starter.name, createdAt: now, updatedAt: now },
+        ],
+        templateWorkouts: [...state.templateWorkouts, ...days],
+      };
+    });
+    return folderId;
+  },
 
   deleteCustomExercise: (id) =>
     set((state) => {
@@ -366,6 +536,7 @@ const createAppState: StateCreator<AppState> = (rawSet, get, api) => {
             ? { ...w, exercises: w.exercises.filter((e) => e.exerciseId !== id) }
             : w,
         ),
+        exerciseNotes: state.exerciseNotes.filter((n) => n.id !== id),
       };
     }),
 
@@ -399,6 +570,7 @@ const createAppState: StateCreator<AppState> = (rawSet, get, api) => {
           ...exerciseIds.map((exerciseId) => ({
             id: uid(),
             exerciseId,
+            notes: noteFor(state.exerciseNotes, exerciseId),
             sets: [],
             position: 0,
           })),
@@ -500,6 +672,20 @@ const createAppState: StateCreator<AppState> = (rawSet, get, api) => {
 
   updateSessionExercise: (sessionId, sessionExerciseId, patch) =>
     set((state) => ({
+      // A note typed on an open workout's card is the exercise's note, so it
+      // shows up everywhere; fixing a finished workout's note only edits that record.
+      ...(patch.notes !== undefined &&
+      state.sessions.find((s) => s.id === sessionId)?.endedAt === null
+        ? {
+            exerciseNotes: withNote(
+              state.exerciseNotes,
+              state.sessions
+                .find((s) => s.id === sessionId)
+                ?.exercises.find((e) => e.id === sessionExerciseId)?.exerciseId ?? "",
+              patch.notes,
+            ),
+          }
+        : {}),
       sessions: updateSessionEntry(
         state.sessions,
         sessionId,
@@ -831,6 +1017,7 @@ const createAppState: StateCreator<AppState> = (rawSet, get, api) => {
             ...exerciseIds.map((exerciseId) => ({
               id: uid(),
               exerciseId,
+              notes: noteFor(state.exerciseNotes, exerciseId),
               sets: [{ id: uid(), weight: 0, unit: state.unit, type: "working" as const }],
               position: 0,
             })),
@@ -903,6 +1090,17 @@ const createAppState: StateCreator<AppState> = (rawSet, get, api) => {
 
   updateTemplateExercise: (templateId, templateExerciseId, patch) =>
     set((state) => ({
+      ...(patch.notes !== undefined
+        ? {
+            exerciseNotes: withNote(
+              state.exerciseNotes,
+              state.templateWorkouts
+                .find((w) => w.id === templateId)
+                ?.exercises.find((e) => e.id === templateExerciseId)?.exerciseId ?? "",
+              patch.notes,
+            ),
+          }
+        : {}),
       templateWorkouts: updateTemplateEntry(
         state.templateWorkouts,
         templateId,
@@ -938,7 +1136,8 @@ const createAppState: StateCreator<AppState> = (rawSet, get, api) => {
           id: uid(),
           exerciseId: entry.exerciseId,
           machineBrand: entry.machineBrand ?? "",
-          notes: entry.notes ?? "",
+          // The exercise's own note wins over the one saved on this day.
+          notes: noteFor(get().exerciseNotes, entry.exerciseId) ?? entry.notes ?? "",
           targetRepMin:
             entry.repMin && entry.repMin > 0 ? entry.repMin : undefined,
           targetRepMax:
@@ -955,6 +1154,9 @@ const createAppState: StateCreator<AppState> = (rawSet, get, api) => {
             reps: 0,
             done: false,
             type: s.type ?? "working",
+            ...(s.seconds ? { seconds: s.seconds } : {}),
+            ...(s.distanceM ? { distanceM: s.distanceM } : {}),
+            ...(s.assistance !== undefined ? { assistance: s.assistance } : {}),
           })),
         };
         // Last time's weights win; the routine's weights only seed a first time
@@ -968,6 +1170,9 @@ const createAppState: StateCreator<AppState> = (rawSet, get, api) => {
         if (last) {
           mapped.sets = mapped.sets.map((set, i) => {
             const prev = matchingPrevSet(mapped.sets, i, last.sets);
+            if (prev && (prev.assistance ?? 0) > 0) {
+              return { ...set, assistance: prev.assistance, unit: prev.unit };
+            }
             return prev && prev.weight > 0
               ? { ...set, weight: prev.weight, unit: prev.unit }
               : set;

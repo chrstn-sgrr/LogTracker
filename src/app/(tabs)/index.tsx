@@ -11,6 +11,7 @@ import {
   SectionLabel,
   Title,
 } from "@/components/ui";
+import { STARTER_ROUTINES } from "@/starter-routines";
 import { formatDateTime, formatDaysAgo, formatWeight, lastDoneAt, latestFinishedSession, sessionVolume } from "@/domain";
 import { backupReminderDue } from "@/export-reminder";
 import { useExportStatus, useExportStatusReady } from "@/export-status";
@@ -26,6 +27,7 @@ export default function LogScreen() {
   const unit = useAppStore((s) => s.unit);
   const startSession = useAppStore((s) => s.startSession);
   const startSessionFromTemplate = useAppStore((s) => s.startSessionFromTemplate);
+  const addStarterRoutine = useAppStore((s) => s.addStarterRoutine);
   const folders = useAppStore((s) => s.folders);
   const templateWorkouts = useAppStore((s) => s.templateWorkouts);
 
@@ -164,7 +166,30 @@ export default function LogScreen() {
             )}
           </View>
           {folders.length === 0 ? (
-            <Muted className="mt-2">No routines yet.</Muted>
+            <View className="mt-2">
+              <Muted>No routines yet. Add a starter, then change it to suit you.</Muted>
+              <View className="mt-3 gap-2">
+                {STARTER_ROUTINES.map((starter) => (
+                  <Card key={starter.id}>
+                    <View className="flex-row items-center justify-between gap-3">
+                      <View className="min-w-0 flex-1">
+                        <Text className="text-base font-semibold text-zinc-50">
+                          {starter.name}
+                        </Text>
+                        <Muted className="mt-0.5">{starter.summary}</Muted>
+                      </View>
+                      <Button
+                        title="Add"
+                        accessibilityLabel={`Add ${starter.name} routine`}
+                        size="sm"
+                        variant="secondary"
+                        onPress={() => addStarterRoutine(starter.id)}
+                      />
+                    </View>
+                  </Card>
+                ))}
+              </View>
+            </View>
           ) : (
             <View className="-mx-2 mt-2">
               {folders.map((folder, i) => {

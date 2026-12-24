@@ -30,8 +30,17 @@ export interface ReadinessCheckIn {
   stress: Stress;
 }
 
-/** The guide's logging kinds the app supports; absent means weight_reps. */
-export type ExerciseType = "weight_reps" | "bodyweight_reps";
+/**
+ * The guide's logging kinds; absent means weight_reps. A set stores what its
+ * kind logs: weight and reps, added weight and reps, assistance and reps,
+ * seconds, or metres and seconds.
+ */
+export type ExerciseType =
+  | "weight_reps"
+  | "bodyweight_reps"
+  | "assisted_bodyweight"
+  | "duration"
+  | "distance_duration";
 
 export interface Exercise {
   id: string;
@@ -63,6 +72,12 @@ export interface SetEntry {
   targetReps?: string;
   /** Joint discomfort flagged for this set. */
   jointPain?: boolean;
+  /** Time held or run, for duration and distance exercises. */
+  seconds?: number;
+  /** Distance covered in metres, for distance exercises. */
+  distanceM?: number;
+  /** Weight that helps lift the body, in `unit`; less is progress. Assisted exercises only. */
+  assistance?: number;
 }
 
 export interface SessionExercise {
@@ -80,6 +95,11 @@ export interface SessionExercise {
   restSeconds?: number;
   /** Generate warmups from working weights instead of adding them manually. */
   autoWarmups?: boolean;
+  /**
+   * Set when this exercise replaced a planned one for today only; the
+   * routine day keeps the planned exercise.
+   */
+  swappedFromExerciseId?: string;
   sets: SetEntry[];
   /** Place among its siblings, counted from 0. */
   position: number;
@@ -128,7 +148,27 @@ export interface TemplateSet {
   weight: number;
   unit: Unit;
   type?: SetType;
+  /** Planned values for timed, distance and assisted exercises. */
+  seconds?: number;
+  distanceM?: number;
+  assistance?: number;
 }
+
+/** A note that follows one exercise into every routine day and workout. */
+export interface ExerciseNote {
+  /** The exercise's id, so each exercise has at most one note. */
+  id: string;
+  text: string;
+  /** Epoch ms of the last change; a later sync keeps the newer copy. */
+  updatedAt: number;
+  /** Epoch ms of the delete mark; a marked record is hidden from every view. */
+  deletedAt?: number;
+}
+
+/** The values a set row edits, whichever kind of exercise it belongs to. */
+export type SetValuePatch = Partial<
+  Pick<SetEntry, "weight" | "unit" | "reps" | "seconds" | "distanceM" | "assistance">
+>;
 
 export interface TemplateExercise {
   id: string;

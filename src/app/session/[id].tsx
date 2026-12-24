@@ -190,6 +190,12 @@ export default function SessionDetailScreen() {
               entry.machineBrand,
             )}
             recordBadges={badges}
+            swappedFrom={
+              entry.swappedFromExerciseId
+                ? (exercises.find((e) => e.id === entry.swappedFromExerciseId)?.name ??
+                  "planned exercise")
+                : undefined
+            }
             editing={editing}
             onChangeSet={(setId, patch) =>
               editFinishedSet(session.id, entry.id, setId, patch)

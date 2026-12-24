@@ -11,6 +11,7 @@ export default function NewExerciseScreen() {
   const [name, setName] = useState("");
   const [muscleGroup, setMuscleGroup] = useState<MuscleGroup | null>(null);
   const [isMachine, setIsMachine] = useState(false);
+  const [bodyweight, setBodyweight] = useState(false);
 
   const valid = name.trim().length > 0 && muscleGroup !== null;
 
@@ -58,13 +59,31 @@ export default function NewExerciseScreen() {
           </Muted>
         </View>
 
+        <View>
+          <Label>Logs</Label>
+          <Segmented
+            options={["Weight", "Bodyweight"] as const}
+            value={bodyweight ? "Bodyweight" : "Weight"}
+            onChange={(value) => setBodyweight(value === "Bodyweight")}
+            className="mt-2"
+          />
+          <Muted className="mt-2">
+            Bodyweight exercises log reps, plus any weight you add, like pull-ups.
+          </Muted>
+        </View>
+
         <Button
           title="Save exercise"
           className="w-full self-stretch"
           disabled={!valid}
           onPress={() => {
             if (!valid) return;
-            addCustomExercise(name.trim(), muscleGroup as MuscleGroup, isMachine);
+            addCustomExercise(
+              name.trim(),
+              muscleGroup as MuscleGroup,
+              isMachine,
+              bodyweight ? "bodyweight_reps" : "weight_reps",
+            );
             router.back();
           }}
         />
