@@ -1,4 +1,7 @@
 import "../global.css";
+import type { ReactNode } from "react";
+import { ClerkProvider } from "@clerk/expo";
+import { tokenCache } from "@clerk/expo/token-cache";
 import { View } from "react-native";
 import { vars } from "nativewind";
 import { Stack } from "expo-router";
@@ -10,6 +13,7 @@ import { useAppStore } from "@/store";
 import { RestWatcher } from "@/rest-watcher";
 import { useFlushSavesOnBackground } from "@/use-flush-saves";
 import { getAccentPreset } from "@/theme";
+import { clerkEnabled, clerkPublishableKey } from "@/clerk";
 
 /** Wider screens get a phone-width column; on phones it fills the screen. */
 const COLUMN_STYLE = {
@@ -19,7 +23,25 @@ const COLUMN_STYLE = {
   alignSelf: "center",
 } as const;
 
+/** Wraps the app in Clerk only when a publishable key is set. */
+function AuthProvider({ children }: { children: ReactNode }) {
+  if (!clerkEnabled) return <>{children}</>;
+  return (
+    <ClerkProvider publishableKey={clerkPublishableKey} tokenCache={tokenCache}>
+      {children}
+    </ClerkProvider>
+  );
+}
+
 export default function RootLayout() {
+  return (
+    <AuthProvider>
+      <AppLayout />
+    </AuthProvider>
+  );
+}
+
+function AppLayout() {
   // Icons read the font's loaded state during render. Loading it at the root
   // makes the static export inline the @font-face rule and server-render the
   // glyphs, so hydration starts from the same loaded state as the SSR HTML.
