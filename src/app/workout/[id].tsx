@@ -3,6 +3,7 @@ import { useKeepAwake } from "expo-keep-awake";
 import { router, useLocalSearchParams } from "expo-router";
 import { ScrollView, Text, View } from "react-native";
 import { RestBar } from "@/components/rest-bar";
+import { WorkoutElapsed } from "@/components/workout-elapsed";
 import { UndoBar } from "@/components/undo-bar";
 import type { RemovedSet } from "@/components/undo-bar";
 import { LiveExerciseCard } from "@/components/live-exercise-card";
@@ -16,25 +17,19 @@ import {
   Muted,
 } from "@/components/ui";
 import {
-  DEFAULT_REST_SECONDS,
   bodyweightExerciseIds,
   exerciseRecommendation,
-  formatElapsed,
   formatWeight,
   lastPerformanceFor,
   readinessLabel,
   readinessStatus,
   readinessSummary,
-  recommendationChanges,
   sessionSetCounts,
   sessionVolume,
 } from "@/domain";
-import type { RecommendationAction } from "@/domain";
 import { setKindOf } from "@/set-kinds";
-import { setDoneHaptic } from "@/rest-alerts";
 import { sessionRecordBadges } from "@/progress";
 import { useAppStore, useStoreHydrated } from "@/store";
-import type { SessionExercise } from "@/types";
 
 export default function WorkoutScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -44,33 +39,30 @@ export default function WorkoutScreen() {
   const exercises = useAppStore((s) => s.exercises);
   const sessions = useAppStore((s) => s.sessions);
   const unit = useAppStore((s) => s.unit);
-  const removeExerciseFromSession = useAppStore(
-    (s) => s.removeExerciseFromSession,
-  );
-  const moveExerciseInSession = useAppStore((s) => s.moveExerciseInSession);
-  const addSet = useAppStore((s) => s.addSet);
-  const updateSet = useAppStore((s) => s.updateSet);
-  const updateSessionExercise = useAppStore((s) => s.updateSessionExercise);
-  const removeSet = useAppStore((s) => s.removeSet);
   const restoreSet = useAppStore((s) => s.restoreSet);
   const [removed, setRemoved] = useState<RemovedSet | null>(null);
   const dismissRemoved = useCallback(() => setRemoved(null), []);
+  const rememberRemovedSet = useCallback(
+    (removed: RemovedSet) => setRemoved(removed),
+    [],
+  );
+  const sessionId = session?.id ?? null;
+  const openSwap = useCallback(
+    (sessionExerciseId: string) =>
+      router.push(
+        `/exercise-picker?swapSessionId=${sessionId}&swapEntryId=${sessionExerciseId}`,
+      ),
+    [sessionId],
+  );
   const finishSession = useAppStore((s) => s.finishSession);
   const discardSession = useAppStore((s) => s.discardSession);
   const setReadiness = useAppStore((s) => s.setReadiness);
 
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   const [finishedAt, setFinishedAt] = useState<number | null>(null);
-  const [now, setNow] = useState(() => Date.now());
   const [readinessOpen, setReadinessOpen] = useState(false);
   const restEndsAt = useAppStore((s) => s.restEndsAt);
-  const startRest = useAppStore((s) => s.startRest);
   useKeepAwake();
-
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
 
   useEffect(() => {
     if (session && session.endedAt !== null) {
@@ -82,10 +74,65 @@ export default function WorkoutScreen() {
   const recordBadges = useMemo(
     () =>
       session
-        ? sessionRecordBadges(session, sessions, bodyweightExerciseIds(exercises))
+        ? sessionRecordBadges(
+            session,
+            sessions,
+            bodyweightExerciseIds(exercises),
+          )
         : new Map(),
     [session, sessions, exercises],
   );
+
+  const exerciseById = useMemo(
+    () => new Map(exercises.map((e) => [e.id, e])),
+    [exercises],
+  );
+
+  /** Advice for every exercise, memoized so a change to one set does not redo the rest. */
+  const recommendations = useMemo(() => {
+    if (!session) return [];
+    const readiness = session.readiness ?? null;
+    return session.exercises.map((entry) => {
+      const previousEntry = lastPerformanceFor(
+        entry.exerciseId,
+        sessions,
+        session.startedAt,
+        entry.machineBrand,
+      );
+      const previousSession = previousEntry
+        ? sessions.find((s) =>
+            s.exercises.some((e) => e.id === previousEntry.id),
+          )
+        : null;
+      const beforePreviousEntry = previousSession
+        ? lastPerformanceFor(
+            entry.exerciseId,
+            sessions,
+            previousSession.startedAt,
+            entry.machineBrand,
+          )
+        : null;
+      const exercise = exerciseById.get(entry.exerciseId);
+      return {
+        entry,
+        exercise,
+        previousEntry,
+        swappedFrom: entry.swappedFromExerciseId
+          ? (exerciseById.get(entry.swappedFromExerciseId)?.name ??
+            "planned exercise")
+          : undefined,
+        recommendation: exerciseRecommendation({
+          currentEntry: entry,
+          previousEntry,
+          beforePreviousEntry,
+          muscleGroup: exercise?.muscleGroup,
+          readiness,
+          unit,
+          kind: setKindOf(exercise),
+        }),
+      };
+    });
+  }, [session, sessions, exerciseById, unit]);
 
   if (!hydrated) return <LoadingState />;
   if (!session) {
@@ -95,9 +142,6 @@ export default function WorkoutScreen() {
       </View>
     );
   }
-
-  const exerciseById = (exerciseId: string) =>
-    exercises.find((e) => e.id === exerciseId);
 
   const readiness = session.readiness ?? null;
   const readinessState = readinessStatus(readiness);
@@ -111,62 +155,6 @@ export default function WorkoutScreen() {
           : "text-zinc-50";
   const setCounts = sessionSetCounts(session);
 
-  const recommendations = session.exercises.map((entry) => {
-    const previousEntry = lastPerformanceFor(
-      entry.exerciseId,
-      sessions,
-      session.startedAt,
-      entry.machineBrand,
-    );
-    const previousSession = previousEntry
-      ? sessions.find((s) =>
-          s.exercises.some((e) => e.id === previousEntry.id),
-        )
-      : null;
-    const beforePreviousEntry = previousSession
-      ? lastPerformanceFor(
-          entry.exerciseId,
-          sessions,
-          previousSession.startedAt,
-          entry.machineBrand,
-        )
-      : null;
-    const exercise = exerciseById(entry.exerciseId);
-    return {
-      entry,
-      exercise,
-      previousEntry,
-      recommendation: exerciseRecommendation({
-        currentEntry: entry,
-        previousEntry,
-        beforePreviousEntry,
-        muscleGroup: exercise?.muscleGroup,
-        readiness,
-        unit,
-        kind: setKindOf(exercise),
-      }),
-    };
-  });
-
-  const applyRecommendation = (
-    entry: SessionExercise,
-    action: RecommendationAction,
-    previousEntry: SessionExercise | null,
-  ) => {
-    const { updates, removeSetId } = recommendationChanges(
-      entry,
-      action,
-      previousEntry,
-      exerciseById(entry.exerciseId)?.muscleGroup,
-      false,
-      setKindOf(exerciseById(entry.exerciseId)),
-    );
-    for (const { setId, patch } of updates) {
-      updateSet(session.id, entry.id, setId, patch);
-    }
-    if (removeSetId) removeSet(session.id, entry.id, removeSetId);
-  };
-
   return (
     <View className="flex-1 bg-zinc-950">
       <ScrollView contentContainerClassName="gap-4 p-4">
@@ -175,9 +163,7 @@ export default function WorkoutScreen() {
             {session.dayName ?? "Workout"}
           </Text>
           <View className="mt-1 flex-row items-baseline gap-4">
-            <Text className="text-3xl font-bold text-zinc-50 tabular-nums">
-              {formatElapsed(now - session.startedAt)}
-            </Text>
+            <WorkoutElapsed startedAt={session.startedAt} />
             <Text className="text-base font-semibold text-zinc-300 tabular-nums">
               {setCounts.done} of {setCounts.total} sets
             </Text>
@@ -199,7 +185,9 @@ export default function WorkoutScreen() {
                 readiness ? readinessColor : "text-zinc-50"
               }`}
             >
-              {readiness ? readinessLabel(readinessState) : "How are you feeling today?"}
+              {readiness
+                ? readinessLabel(readinessState)
+                : "How are you feeling today?"}
             </Text>
             <Muted className="mt-0.5 text-xs">
               {readiness
@@ -223,71 +211,24 @@ export default function WorkoutScreen() {
         )}
 
         {recommendations.map(
-          ({ entry, exercise, previousEntry, recommendation }, i, all) => (
+          (
+            { entry, exercise, previousEntry, recommendation, swappedFrom },
+            i,
+            all,
+          ) => (
             <LiveExerciseCard
               key={entry.id}
+              sessionId={session.id}
               entry={entry}
+              index={i}
+              count={all.length}
               exercise={exercise}
               prevPerformance={previousEntry}
               recommendation={recommendation}
-              onApplyRecommendation={() =>
-                applyRecommendation(
-                  entry,
-                  recommendation.action!,
-                  previousEntry,
-                )
-              }
-              onMoveUp={
-                i > 0
-                  ? () => moveExerciseInSession(session.id, entry.id, -1)
-                  : null
-              }
-              onMoveDown={
-                i < all.length - 1
-                  ? () => moveExerciseInSession(session.id, entry.id, 1)
-                  : null
-              }
-              onChangeSet={(setId, patch) => {
-                const target = entry.sets.find((s) => s.id === setId);
-                if (patch.done === true && !target?.done) {
-                  const restSeconds =
-                    entry.restSeconds && entry.restSeconds > 0
-                      ? entry.restSeconds
-                      : DEFAULT_REST_SECONDS;
-                  startRest(restSeconds);
-                  setDoneHaptic();
-                }
-                updateSet(session.id, entry.id, setId, patch);
-              }}
-              onChangeMeta={(patch) =>
-                updateSessionExercise(session.id, entry.id, patch)
-              }
-              onRemoveSet={(setId) => {
-                const index = entry.sets.findIndex((s) => s.id === setId);
-                if (index < 0) return;
-                setRemoved({
-                  sessionId: session.id,
-                  entryId: entry.id,
-                  set: entry.sets[index],
-                  index,
-                });
-                removeSet(session.id, entry.id, setId);
-              }}
-              onAddSet={(type) => addSet(session.id, entry.id, type)}
-              onRemoveExercise={() =>
-                removeExerciseFromSession(session.id, entry.id)
-              }
-              onSwap={() =>
-                router.push(
-                  `/exercise-picker?swapSessionId=${session.id}&swapEntryId=${entry.id}`,
-                )
-              }
-              swappedFrom={
-                entry.swappedFromExerciseId
-                  ? (exerciseById(entry.swappedFromExerciseId)?.name ?? "planned exercise")
-                  : undefined
-              }
               recordBadges={recordBadges}
+              onSetRemoved={rememberRemovedSet}
+              onSwap={openSwap}
+              swappedFrom={swappedFrom}
             />
           ),
         )}
@@ -321,7 +262,12 @@ export default function WorkoutScreen() {
           message="Set removed"
           onDismiss={dismissRemoved}
           onUndo={() => {
-            restoreSet(removed.sessionId, removed.entryId, removed.set, removed.index);
+            restoreSet(
+              removed.sessionId,
+              removed.entryId,
+              removed.set,
+              removed.index,
+            );
             setRemoved(null);
           }}
         />

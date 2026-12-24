@@ -1,4 +1,4 @@
-import { convertWeight, hasDoneSet } from "./domain";
+import { convertWeight, hasDoneSet, isWarmupSet } from "./domain";
 import { isRecordSet, startOfWeek } from "./progress";
 import type { ExerciseSessionRow } from "./progress";
 import type { Exercise, MuscleGroup, Session, Unit } from "./types";
@@ -39,7 +39,10 @@ export function muscleGroupOfName(name: string): MuscleGroup | undefined {
  * their muscle group.
  */
 export function muscleCredits(
-  exercise: Pick<Exercise, "muscleGroup" | "primaryMuscle" | "secondaryMuscles">,
+  exercise: Pick<
+    Exercise,
+    "muscleGroup" | "primaryMuscle" | "secondaryMuscles"
+  >,
 ): Map<MuscleGroup, number> {
   const credits = new Map<MuscleGroup, number>();
   const primary =
@@ -60,7 +63,10 @@ export function muscleCredits(
  */
 export function weeklyMuscleSets(
   sessions: Pick<Session, "endedAt" | "exercises">[],
-  exercises: Pick<Exercise, "id" | "muscleGroup" | "primaryMuscle" | "secondaryMuscles">[],
+  exercises: Pick<
+    Exercise,
+    "id" | "muscleGroup" | "primaryMuscle" | "secondaryMuscles"
+  >[],
   weekStart: number,
 ): Record<MuscleGroup, number> {
   const start = startOfWeek(weekStart);
@@ -81,7 +87,7 @@ export function weeklyMuscleSets(
     for (const entry of session.exercises) {
       const exercise = byId.get(entry.exerciseId);
       if (!exercise) continue;
-      const done = entry.sets.filter((s) => s.done && s.type !== "warmup").length;
+      const done = entry.sets.filter((s) => s.done && !isWarmupSet(s)).length;
       if (done === 0) continue;
       for (const [group, credit] of muscleCredits(exercise)) {
         totals[group] += done * credit;
@@ -136,7 +142,8 @@ export function repMaxes(
   return best;
 }
 
-export type ChartMetric = "oneRepMax" | "heaviest" | "volume" | "bestReps" | "totalReps";
+export type ChartMetric =
+  "oneRepMax" | "heaviest" | "volume" | "bestReps" | "totalReps";
 
 export const METRIC_LABELS: Record<ChartMetric, string> = {
   oneRepMax: "Est. 1RM",
@@ -233,7 +240,11 @@ export function weeksInARow(sessions: Session[], now: number): number {
   let count = 0;
   while (weeks.has(cursor.getTime())) {
     count += 1;
-    cursor = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() - 7);
+    cursor = new Date(
+      cursor.getFullYear(),
+      cursor.getMonth(),
+      cursor.getDate() - 7,
+    );
   }
   return count;
 }
@@ -257,7 +268,11 @@ export function monthGrid(
   for (let w = 0; w < 6; w++) {
     const week: CalendarCell[] = [];
     for (let d = 0; d < 7; d++) {
-      const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + w * 7 + d);
+      const date = new Date(
+        start.getFullYear(),
+        start.getMonth(),
+        start.getDate() + w * 7 + d,
+      );
       const key = dayKey(date.getTime());
       week.push({
         key,

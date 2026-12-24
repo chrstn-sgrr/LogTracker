@@ -1,4 +1,11 @@
-import { convertWeight, hasDoneSet, newestFirst, normalizeBrand } from "./domain";
+import {
+  convertWeight,
+  countsTowardOneRepMax,
+  hasDoneSet,
+  isWarmupSet,
+  newestFirst,
+  normalizeBrand,
+} from "./domain";
 import type {
   Folder,
   SetEntry,
@@ -19,9 +26,8 @@ export const MAX_ONE_REP_MAX_REPS = 12;
 export function countsForOneRepMax(
   set: Pick<SetEntry, "type" | "reps">,
 ): boolean {
-  const type = set.type ?? "working";
   return (
-    (type === "working" || type === "amrap" || type === "failure") &&
+    countsTowardOneRepMax(set.type) &&
     set.reps > 0 &&
     set.reps <= MAX_ONE_REP_MAX_REPS
   );
@@ -44,7 +50,7 @@ export function isRecordSet(
 ): boolean {
   return (
     set.done &&
-    set.type !== "warmup" &&
+    !isWarmupSet(set) &&
     (bodyweight || set.weight > 0) &&
     set.reps > 0
   );
@@ -154,7 +160,10 @@ export function recordSummary(
   mostReps: { reps: number; weight: number } | null;
 } | null {
   if (!records) return null;
-  if (records.heaviest <= 0 && !(records.bodyweight && records.repsAtWeight.size > 0)) {
+  if (
+    records.heaviest <= 0 &&
+    !(records.bodyweight && records.repsAtWeight.size > 0)
+  ) {
     return null;
   }
   let mostReps: { reps: number; weightLb: number } | null = null;
@@ -172,7 +181,10 @@ export function recordSummary(
     heaviest: convertWeight(records.heaviest, "lb", unit),
     bestOneRepMax: convertWeight(records.bestOneRepMax, "lb", unit),
     mostReps: mostReps
-      ? { reps: mostReps.reps, weight: convertWeight(mostReps.weightLb, "lb", unit) }
+      ? {
+          reps: mostReps.reps,
+          weight: convertWeight(mostReps.weightLb, "lb", unit),
+        }
       : null,
   };
 }
@@ -182,6 +194,56 @@ export function recordSummary(
  * earlier finished sessions plus the sets above it in this one, so one
  * session badges each mark once, on the set that first reached it.
  */
+/** The last history folded into records, reused while its sessions and bodyweight ids stay the same. */
+let folded: {
+  sessions: Pick<Session, "exercises">[];
+  bodyweightIds: ReadonlySet<string>;
+  records: Map<string, ExerciseRecords>;
+} | null = null;
+
+function sameElements<T>(a: readonly T[], b: readonly T[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function sameIds(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  if (a.size !== b.size) return false;
+  for (const id of a) {
+    if (!b.has(id)) return false;
+  }
+  return true;
+}
+
+/**
+ * Records over `earlier`, as a copy. Typing in the workout in progress only
+ * changes its own sessions, so the finished history it is compared with is
+ * usually the same sessions and is folded once, not on every change.
+ */
+function recordsOver(
+  earlier: Pick<Session, "exercises">[],
+  bodyweightIds: ReadonlySet<string>,
+): Map<string, ExerciseRecords> {
+  if (
+    !folded ||
+    !sameElements(folded.sessions, earlier) ||
+    !sameIds(folded.bodyweightIds, bodyweightIds)
+  ) {
+    folded = {
+      sessions: earlier,
+      bodyweightIds: new Set(bodyweightIds),
+      records: computeRecords(earlier, bodyweightIds),
+    };
+  }
+  const copy = new Map<string, ExerciseRecords>();
+  for (const [id, records] of folded.records) {
+    copy.set(id, { ...records, repsAtWeight: new Map(records.repsAtWeight) });
+  }
+  return copy;
+}
+
 export function sessionRecordBadges(
   session: Session,
   sessions: Session[],
@@ -193,7 +255,7 @@ export function sessionRecordBadges(
       s.endedAt !== null &&
       s.startedAt < session.startedAt,
   );
-  const records = computeRecords(earlier, bodyweightIds);
+  const records = recordsOver(earlier, bodyweightIds);
   const badges = new Map<string, RecordKind[]>();
   for (const entry of session.exercises) {
     const bodyweight = bodyweightIds.has(entry.exerciseId);
@@ -217,7 +279,8 @@ export function sessionRecordList(
   session: Session,
   badges: Map<string, RecordKind[]>,
 ): { entry: SessionExercise; set: SetEntry; kinds: RecordKind[] }[] {
-  const list: { entry: SessionExercise; set: SetEntry; kinds: RecordKind[] }[] = [];
+  const list: { entry: SessionExercise; set: SetEntry; kinds: RecordKind[] }[] =
+    [];
   for (const entry of session.exercises) {
     for (const set of entry.sets) {
       const kinds = badges.get(set.id);
@@ -253,7 +316,7 @@ export function exerciseSessionRows(
     for (const entry of session.exercises) {
       if (entry.exerciseId !== exerciseId) continue;
       const sets = entry.sets.filter(
-        (s) => s.done && s.type !== "warmup" && s.reps > 0,
+        (s) => s.done && !isWarmupSet(s) && s.reps > 0,
       );
       if (sets.length === 0) continue;
       let bestSet: SetEntry | null = null;
@@ -315,7 +378,10 @@ export function exerciseSessionRows(
 export function splitRowsByBrand(
   rows: ExerciseSessionRow[],
 ): { brand: string; rows: ExerciseSessionRow[] }[] {
-  const groups = new Map<string, { brand: string; rows: ExerciseSessionRow[] }>();
+  const groups = new Map<
+    string,
+    { brand: string; rows: ExerciseSessionRow[] }
+  >();
   for (const row of rows) {
     const key = normalizeBrand(row.brand);
     const group = groups.get(key);
@@ -329,12 +395,26 @@ export function splitRowsByBrand(
 export function startOfWeek(timestamp: number): number {
   const d = new Date(timestamp);
   const sinceMonday = (d.getDay() + 6) % 7;
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - sinceMonday).getTime();
+  return new Date(
+    d.getFullYear(),
+    d.getMonth(),
+    d.getDate() - sinceMonday,
+  ).getTime();
 }
 
 const MONTHS = [
-  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
 ];
 
 export function weekHeading(weekStart: number, now: number): string {
@@ -413,7 +493,8 @@ export function nextRoutineDay(
     if (session.endedAt === null || !session.templateId) continue;
     if (!hasDoneSet(session)) continue;
     if (!templates.some((t) => t.id === session.templateId)) continue;
-    if (!lastDone || session.endedAt > (lastDone.endedAt ?? 0)) lastDone = session;
+    if (!lastDone || session.endedAt > (lastDone.endedAt ?? 0))
+      lastDone = session;
   }
   if (!lastDone) return first();
 
@@ -421,6 +502,7 @@ export function nextRoutineDay(
   const folder = folders.find((f) => f.id === done.folderId);
   if (!folder) return first();
   const days = daysOf(folder.id);
-  const next = days[(days.findIndex((t) => t.id === done.id) + 1) % days.length];
+  const next =
+    days[(days.findIndex((t) => t.id === done.id) + 1) % days.length];
   return { template: next, folder };
 }
