@@ -460,7 +460,12 @@ describe("persistence", () => {
     expect(state.activeSessionId).toBe(activeSessionId);
 
     expect(state.folders).toEqual([
-      { id: folderId, name: "Upper Body", createdAt: expect.any(Number) },
+      {
+        id: folderId,
+        name: "Upper Body",
+        createdAt: expect.any(Number),
+        updatedAt: expect.any(Number),
+      },
     ]);
     expect(state.templateWorkouts).toHaveLength(1);
     expect(state.templateWorkouts[0]).toMatchObject({
@@ -500,14 +505,17 @@ describe("persistence", () => {
       isCustom: true,
       isMachine: false,
       createdAt: 1_700_000_000_000,
+      updatedAt: 1_700_000_000_000,
     };
     const legacySession: Session = {
       id: "0a1b2c3d-0002-4000-8000-000000000002",
       startedAt: 1_700_000_100_000,
       endedAt: 1_700_000_200_000,
+      updatedAt: 1_700_000_200_000,
       exercises: [
         {
           id: "0a1b2c3d-0003-4000-8000-000000000003",
+          position: 0,
           exerciseId: legacyCustomExercise.id,
           sets: [
             {
@@ -558,10 +566,16 @@ describe("persistence", () => {
     expect(state.roundedCorners).toBe(true);
     expect(state.warmupScheme).toEqual([{ percent: 50, reps: "6-10" }]);
     expect(state.bodyweightEntries).toEqual([
-      { id: "0a1b2c3d-0005-4000-8000-000000000005", date: "2026-12-20", weight: 80, unit: "kg" },
+      {
+        id: "0a1b2c3d-0005-4000-8000-000000000005",
+        date: "2026-12-20",
+        weight: 80,
+        unit: "kg",
+        updatedAt: Date.parse("2026-12-20"),
+      },
     ]);
     expect(state.folders).toEqual([
-      { id: "0a1b2c3d-0006-4000-8000-000000000006", name: "Legs", createdAt: 1 },
+      { id: "0a1b2c3d-0006-4000-8000-000000000006", name: "Legs", createdAt: 1, updatedAt: 1 },
     ]);
 
     const rewritten = JSON.parse(storage.snapshot()!);
@@ -605,9 +619,11 @@ describe("persistence", () => {
       id: "valid-session",
       startedAt: 1_700_000_000_000,
       endedAt: null,
+      updatedAt: 1_700_000_000_000,
       exercises: [
         {
           id: "valid-entry",
+          position: 0,
           exerciseId: "legacy-custom-exercise",
           sets: [
             {
@@ -624,7 +640,7 @@ describe("persistence", () => {
     storage.setItem(
       STORAGE_KEY,
       JSON.stringify({
-        version: STORAGE_VERSION,
+        version: 2,
         state: {
           exercises: [
             {

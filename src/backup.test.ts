@@ -212,6 +212,7 @@ describe("import over data from a newer app version", () => {
     expect(saved.state.folders.map((f: { name: string }) => f.name)).toEqual([
       "Upper / Lower",
     ]);
-    expect(saved.state.accentId).toBe("amber");
+    const device = JSON.parse(entries.get("logtracker.state.device")!);
+    expect(device.state.accentId).toBe("amber");
   });
 });

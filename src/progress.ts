@@ -1,4 +1,4 @@
-import { convertWeight, hasDoneSet, normalizeBrand } from "./domain";
+import { convertWeight, hasDoneSet, newestFirst, normalizeBrand } from "./domain";
 import type {
   Folder,
   SetEntry,
@@ -240,7 +240,7 @@ export interface ExerciseSessionRow {
   bestReps: number;
 }
 
-/** Past finished sessions of one exercise, newest first; sessions are expected newest-first. */
+/** Past finished sessions of one exercise, newest start first. */
 export function exerciseSessionRows(
   exerciseId: string,
   sessions: Session[],
@@ -248,7 +248,7 @@ export function exerciseSessionRows(
   bodyweight = false,
 ): ExerciseSessionRow[] {
   const rows: ExerciseSessionRow[] = [];
-  for (const session of sessions) {
+  for (const session of newestFirst(sessions)) {
     if (session.endedAt === null) continue;
     for (const entry of session.exercises) {
       if (entry.exerciseId !== exerciseId) continue;

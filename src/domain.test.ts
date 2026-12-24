@@ -51,7 +51,7 @@ import type {
 } from "./types";
 
 function session(startedAt: number, entries: SessionExercise[]): Session {
-  return { id: `s${startedAt}`, startedAt, endedAt: null, exercises: entries };
+  return { id: `s${startedAt}`, startedAt, endedAt: null, exercises: entries, updatedAt: startedAt };
 }
 
 function entry(
@@ -63,6 +63,7 @@ function entry(
     id: `e-${exerciseId}-${JSON.stringify(sets)}-${machineBrand ?? ""}`,
     exerciseId,
     machineBrand,
+    position: 0,
     sets: sets.map(([weight, reps, done, unit], i) => ({
       id: `${i}`,
       weight,
@@ -493,6 +494,7 @@ describe("groupExercises", () => {
     isMachine,
     equipment,
     createdAt: 0,
+    updatedAt: 0,
   });
 
   const exercises = [
@@ -553,8 +555,9 @@ const doneSession = (id: string, templateId: string | undefined, endedAt: number
   endedAt,
   templateId,
   exercises: exerciseIds.length
-    ? exerciseIds.map((exerciseId, i) => ({ id: `${id}-${i}`, exerciseId, sets: [] }))
-    : [{ id: `${id}-0`, exerciseId: "bench", sets: [{ id: `${id}-s`, weight: 100, unit: "lb", reps: 5, done: true }] }],
+    ? exerciseIds.map((exerciseId, i) => ({ id: `${id}-${i}`, exerciseId, sets: [], position: i }))
+    : [{ id: `${id}-0`, exerciseId: "bench", position: 0, sets: [{ id: `${id}-s`, weight: 100, unit: "lb", reps: 5, done: true }] }],
+  updatedAt: endedAt ?? 0,
 });
 
 describe("routine day history", () => {
@@ -591,7 +594,7 @@ describe("custom exercise helpers", () => {
 
   // LOGT polish "library-filter": equipment shows on every row.
   it("labels equipment, falling back to the machine flag", () => {
-    const base = { id: "1", name: "n", muscleGroup: "chest", createdAt: 0 } as const;
+    const base = { id: "1", name: "n", muscleGroup: "chest", createdAt: 0, updatedAt: 0 } as const;
     expect(exerciseEquipment({ ...base, isCustom: false, equipment: "Barbell" })).toBe("Barbell");
     expect(exerciseEquipment({ ...base, isCustom: true, isMachine: true })).toBe("Machine");
     expect(exerciseEquipment({ ...base, isCustom: true })).toBe("Free weight");

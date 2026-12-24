@@ -48,3 +48,20 @@ export function updateTemplateEntry(
     exercises: template.exercises.map((e) => (e.id === entryId ? fn(e) : e)),
   }));
 }
+
+/** Number siblings 0.. in array order; unchanged items keep their identity. */
+export function renumber<T extends { position: number }>(items: T[]): T[] {
+  return items.map((item, position) =>
+    item.position === position ? item : { ...item, position },
+  );
+}
+
+/** Number each routine's days 0.. in array order, routine by routine. */
+export function renumberDays(days: TemplateWorkout[]): TemplateWorkout[] {
+  const counts = new Map<string, number>();
+  return days.map((day) => {
+    const position = counts.get(day.folderId) ?? 0;
+    counts.set(day.folderId, position + 1);
+    return day.position === position ? day : { ...day, position };
+  });
+}

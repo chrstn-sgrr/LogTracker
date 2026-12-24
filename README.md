@@ -8,8 +8,9 @@ the web from one codebase.
 - Browse a bundled library of 250 exercises and add your own.
 - Track bodyweight and see progress in volume and history.
 
-All data is saved on the device (AsyncStorage on iOS and Android, local storage
-on the web). There is no account or server yet.
+All data is saved on the device (Expo's SQLite key-value store on iOS and
+Android, local storage on the web), with workouts kept in one entry per year.
+There is no account or server yet.
 
 ## Run it
 

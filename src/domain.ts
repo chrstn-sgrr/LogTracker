@@ -15,7 +15,25 @@ export function normalizeBrand(brand?: string): string {
 }
 
 /**
- * Sessions are expected newest-first in the store.
+ * Sessions by start time, newest first, whatever order the array holds them
+ * in (an import or a sync can deliver any order). An array already in order
+ * is returned as is, so the common case costs one pass.
+ */
+export function newestFirst<T extends { startedAt: number }>(sessions: T[]): T[] {
+  for (let i = 1; i < sessions.length; i += 1) {
+    if (sessions[i].startedAt > sessions[i - 1].startedAt) {
+      return sessions.slice().sort((a, b) => b.startedAt - a.startedAt);
+    }
+  }
+  return sessions;
+}
+
+/** The finished workout that started most recently. */
+export function latestFinishedSession(sessions: Session[]): Session | undefined {
+  return newestFirst(sessions).find((s) => s.endedAt !== null);
+}
+
+/**
  * Returns the most recent session exercise (with at least one done set;
  * an exercise that was only planned or skipped is not last time)
  * for `exerciseId` and `machineBrand`, optionally ignoring sessions
@@ -30,7 +48,7 @@ export function lastPerformanceFor(
   machineBrand?: string,
 ): SessionExercise | null {
   const wanted = normalizeBrand(machineBrand);
-  for (const session of sessions) {
+  for (const session of newestFirst(sessions)) {
     if (beforeStartedAt !== undefined && session.startedAt >= beforeStartedAt) {
       continue;
     }

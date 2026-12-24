@@ -19,5 +19,6 @@ export function createSeedExercises(): Exercise[] {
     primaryMuscle: entry.primaryMuscle,
     secondaryMuscles: entry.secondaryMuscles,
     createdAt: now,
+    updatedAt: now,
   }));
 }

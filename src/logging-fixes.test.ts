@@ -44,7 +44,7 @@ function entryOf(
   extra: Partial<SessionExercise> = {},
 ): SessionExercise {
   n += 1;
-  return { id: `e${n}`, exerciseId, sets, ...extra };
+  return { id: `e${n}`, exerciseId, sets, position: 0, ...extra };
 }
 
 function sessionOf(
@@ -54,7 +54,7 @@ function sessionOf(
   exercises: SessionExercise[],
   extra: Partial<Session> = {},
 ): Session {
-  return { id, startedAt, endedAt, exercises, ...extra };
+  return { id, startedAt, endedAt, exercises, updatedAt: endedAt ?? startedAt, ...extra };
 }
 
 const HOUR = 3_600_000;
@@ -158,20 +158,22 @@ describe("bodyweight-progress: pages chart best reps and set rep records", () =>
 
   it("picks the best set by reps and reports best reps per session", () => {
     const rows = exerciseSessionRows("pullup", sessions, "lb", true);
-    expect(rows.map((r) => r.bestReps)).toEqual([8, 9]);
+    expect(rows.map((r) => r.bestReps)).toEqual([9, 8]);
     const newest = rows.find((r) => r.sessionId === "b")!;
     expect(newest.bestSet).toMatchObject({ reps: 9, weight: 0 });
   });
 });
 
 describe("empty-finish: an empty workout never advances Next up", () => {
-  const folders: Folder[] = [{ id: "f", name: "Split", createdAt: 1 }];
+  const folders: Folder[] = [{ id: "f", name: "Split", createdAt: 1, updatedAt: 1 }];
   const days: TemplateWorkout[] = ["a", "b"].map((id) => ({
     id,
     name: id,
     folderId: "f",
     exercises: [],
     createdAt: 1,
+    updatedAt: 1,
+    position: 0,
   }));
   const now = at(2026, 12, 23);
 

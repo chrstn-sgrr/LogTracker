@@ -45,6 +45,10 @@ export interface Exercise {
   primaryMuscle?: string;
   secondaryMuscles?: string[];
   createdAt: number;
+  /** Epoch ms of the last change; a later sync keeps the newer copy. */
+  updatedAt: number;
+  /** Epoch ms of the delete mark; a marked record is hidden from every view. */
+  deletedAt?: number;
 }
 
 export interface SetEntry {
@@ -77,6 +81,8 @@ export interface SessionExercise {
   /** Generate warmups from working weights instead of adding them manually. */
   autoWarmups?: boolean;
   sets: SetEntry[];
+  /** Place among its siblings, counted from 0. */
+  position: number;
 }
 
 export interface Session {
@@ -89,6 +95,10 @@ export interface Session {
   /** Routine day name when the workout started, kept even if the day is renamed or deleted. */
   dayName?: string;
   readiness?: ReadinessCheckIn;
+  /** Epoch ms of the last change; a later sync keeps the newer copy. */
+  updatedAt: number;
+  /** Epoch ms of the delete mark; a marked record is hidden from every view. */
+  deletedAt?: number;
 }
 
 export interface BodyweightEntry {
@@ -97,12 +107,20 @@ export interface BodyweightEntry {
   date: string;
   weight: number;
   unit: Unit;
+  /** Epoch ms of the last change; a later sync keeps the newer copy. */
+  updatedAt: number;
+  /** Epoch ms of the delete mark; a marked record is hidden from every view. */
+  deletedAt?: number;
 }
 
 export interface Folder {
   id: string;
   name: string;
   createdAt: number;
+  /** Epoch ms of the last change; a later sync keeps the newer copy. */
+  updatedAt: number;
+  /** Epoch ms of the delete mark; a marked record is hidden from every view. */
+  deletedAt?: number;
 }
 
 export interface TemplateSet {
@@ -125,6 +143,8 @@ export interface TemplateExercise {
   /** Generate warmups from working weights instead of adding them manually. */
   autoWarmups?: boolean;
   sets: TemplateSet[];
+  /** Place among its siblings, counted from 0. */
+  position: number;
 }
 
 export interface TemplateWorkout {
@@ -133,6 +153,12 @@ export interface TemplateWorkout {
   folderId: string;
   exercises: TemplateExercise[];
   createdAt: number;
+  /** Epoch ms of the last change; a later sync keeps the newer copy. */
+  updatedAt: number;
+  /** Epoch ms of the delete mark; a marked record is hidden from every view. */
+  deletedAt?: number;
+  /** Place among the days of its routine folder, counted from 0. */
+  position: number;
 }
 
 export const MUSCLE_GROUPS: MuscleGroup[] = [

@@ -11,6 +11,7 @@ import { useFonts } from "expo-font";
 import { BG } from "@/constants";
 import { useAppStore } from "@/store";
 import { RestWatcher } from "@/rest-watcher";
+import { StorageBanner } from "@/components/storage-banner";
 import { useFlushSavesOnBackground } from "@/use-flush-saves";
 import { getAccentPreset } from "@/theme";
 import { clerkEnabled, clerkPublishableKey } from "@/clerk";
@@ -75,6 +76,7 @@ function AppLayout() {
       <StatusBar style="light" />
       <RestWatcher />
       <View style={COLUMN_STYLE}>
+      <StorageBanner />
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: BG },
