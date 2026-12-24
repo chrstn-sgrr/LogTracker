@@ -1,5 +1,5 @@
 import { toneFace } from "./row-style";
-import { weightInUnit } from "@/domain";
+import { weightInUnit, weightInputText } from "@/domain";
 import type { SetProgress } from "@/domain";
 import type { Unit } from "@/types";
 import { useState } from "react";
@@ -44,27 +44,27 @@ export function WeightField({
   const shownWeight =
     unit === shownUnit ? weight : weightInUnit(weight, unit, shownUnit);
   const [draft, setDraft] = useState({
-    text: shownWeight > 0 ? String(shownWeight) : "",
+    text: weightInputText(shownWeight),
     forWeight: shownWeight,
   });
   let text = draft.text;
   if (draft.forWeight !== shownWeight) {
     if (parseWeightInput(text) !== shownWeight) {
-      text = shownWeight > 0 ? String(Math.round(shownWeight * 10) / 10) : "";
+      text = weightInputText(shownWeight);
     }
     setDraft({ text, forWeight: shownWeight });
   }
 
   return (
     <View
-      className={`h-12 min-w-0 flex-[1.4] flex-row items-center rounded-xl border ${toneFace(tone)}`}
+      className={`h-12 min-w-0 flex-[1.7] flex-row items-center rounded-xl border ${toneFace(tone)}`}
     >
       {bodyweight && (
         <Text className="pl-2.5 text-base font-semibold text-zinc-500">+</Text>
       )}
       <TextInput
         className={`h-full min-w-0 flex-1 text-base font-semibold text-zinc-50 tabular-nums ${
-          bodyweight ? "pl-0.5 pr-1" : "px-2.5"
+          bodyweight ? "pl-0.5 pr-1" : "pl-2 pr-1"
         }`}
         value={text}
         onChangeText={(next) => {
@@ -81,7 +81,7 @@ export function WeightField({
         accessibilityLabel={`${noun ?? (bodyweight ? "Added weight" : "Weight")} in ${shownUnit}`}
       />
       {lockedUnit ? (
-        <Text className="pr-2.5 text-sm font-semibold text-zinc-500">
+        <Text className="pr-2 text-sm font-semibold text-zinc-500">
           {shownUnit}
         </Text>
       ) : (
@@ -90,7 +90,7 @@ export function WeightField({
           accessibilityRole="button"
           accessibilityLabel={`Unit ${unit}, switch to ${UNIT_TOGGLE[unit]}`}
           hitSlop={6}
-          className="h-full justify-center rounded-r-xl pl-1 pr-2.5 active:bg-white/10"
+          className="h-full justify-center rounded-r-xl pl-1 pr-2 active:bg-white/10"
         >
           <Text className="text-sm font-semibold text-accent">{unit}</Text>
         </Pressable>

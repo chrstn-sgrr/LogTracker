@@ -12,10 +12,17 @@ import {
   Title,
 } from "@/components/ui";
 import { STARTER_ROUTINES } from "@/starter-routines";
-import { formatDateTime, formatDaysAgo, formatWeight, lastDoneAt, latestFinishedSession, sessionVolume } from "@/domain";
+import {
+  formatDateTime,
+  formatDaysAgo,
+  formatWholeWeight,
+  lastDoneAt,
+  latestFinishedSession,
+  sessionVolume,
+} from "@/domain";
 import { backupReminderDue } from "@/export-reminder";
 import { useExportStatus, useExportStatusReady } from "@/export-status";
-import { nextRoutineDay, workoutsThisWeek } from "@/progress";
+import { formatDuration, nextRoutineDay, workoutsThisWeek } from "@/progress";
 import { useAppStore } from "@/store";
 import { useNowOnFocus } from "@/use-now";
 
@@ -76,11 +83,14 @@ export default function LogScreen() {
         {activeSession ? (
           <Card>
             <Label>In progress</Label>
-            <Title className="mt-1">
-              {formatDateTime(activeSession.startedAt)}
-            </Title>
+            <Title className="mt-1">{activeSession.dayName ?? "Workout"}</Title>
             <Muted className="mt-1 tabular-nums">
-              {activeSession.exercises.length} exercises logged
+              {formatDateTime(activeSession.startedAt)} ·{" "}
+              {formatDuration(now - activeSession.startedAt)} elapsed
+            </Muted>
+            <Muted className="mt-0.5 tabular-nums">
+              {activeSession.exercises.length}{" "}
+              {activeSession.exercises.length === 1 ? "exercise" : "exercises"} logged
             </Muted>
             <Button
               title="Continue workout"
@@ -117,7 +127,7 @@ export default function LogScreen() {
             />
             {!next && (
               <Button
-                title="Create Routine"
+                title="Create routine"
                 variant="secondary"
                 className="h-12 w-full self-stretch"
                 onPress={() => router.push("/routines")}
@@ -133,11 +143,11 @@ export default function LogScreen() {
               {lastSession.dayName ?? "Workout"}
             </Title>
             <Muted className="mt-0.5">
-              {lastSession.endedAt ? formatDateTime(lastSession.endedAt) : ""}
+              {formatDateTime(lastSession.startedAt)}
             </Muted>
             <View className="mt-3 flex-row items-baseline gap-2">
               <Text className="text-3xl font-bold text-zinc-50 tabular-nums">
-                {formatWeight(sessionVolume(lastSession, unit), unit)}
+                {formatWholeWeight(sessionVolume(lastSession, unit), unit)}
               </Text>
               <Label>volume</Label>
             </View>

@@ -160,9 +160,9 @@ src/
 │   ├── live-exercise-card.tsx     # Exercise in the open workout: advice line, sets, More fold
 │   ├── routine-day-exercise-card.tsx  # Exercise in a routine day editor
 │   ├── finished-exercise-card.tsx # Read-only exercise in a finished workout
-│   ├── set-row.tsx                # Re-exports the set rows in set-rows/
-│   ├── exercise-sheets.tsx        # Set type and rest pickers
-│   ├── exercise-targets.tsx       # Rep range and rest rows, shared meta patch type
+│   ├── set-row.tsx                # Re-exports the set rows in set-rows/, and the set box colour key
+│   ├── exercise-sheets.tsx        # Set type picker
+│   ├── exercise-targets.tsx       # Tappable rep range and rest line with its edit sheet, shared meta patch type
 │   ├── exercise-card-header.tsx   # Name, move up/down, remove
 │   ├── finish-summary-sheet.tsx   # Totals shown before a workout is saved
 │   └── ui.tsx                 # Cards, sheets, buttons, inputs, segmented controls
@@ -344,7 +344,7 @@ Version 3 saves the snapshot as separate entries: `logtracker.state` (records, p
 - **Workout screen**: shows session volume, an optional "How are you feeling today?" check-in prompt that becomes the readiness summary once answered, today's recommendations with Apply actions, pinned rest bar, per-exercise cards with set rows, previous performance, and finish or discard controls. Finishing with no completed sets asks for confirmation. Discarding asks for confirmation and deletes the session.
 - **Exercise detail**: read-only metadata for seeded and custom exercises.
 - **History tab and session detail**: list completed sessions and open a read-only detail view. Completed sessions keep their ended timestamp and snapshot configuration; they are not editable after finishing.
-- **Settings tab**: accent color, corner style, warmup generator, units, bodyweight log and chart, storage notice, and library credits.
+- **Settings tab**: accent color, corner style, warmup generator, set box color key, units, bodyweight log and chart, storage notice, and library credits.
 - **Exercises tab**: search exercises, open exercise detail, or create a custom exercise.
 
 ---

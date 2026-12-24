@@ -37,7 +37,8 @@ export function ExerciseCardHeader({
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityState={{ disabled: onPress === null }}
-        className="h-9 w-9 items-center justify-center rounded-full active:bg-zinc-800"
+        hitSlop={{ left: 4, right: 4 }}
+        className="h-11 w-9 items-center justify-center rounded-full active:bg-zinc-800"
       >
         <Ionicons
           name={icon}
@@ -68,7 +69,7 @@ export function ExerciseCardHeader({
           </Pressable>
         )}
       </View>
-      <View className="-mr-2 -mt-1.5 flex-row items-center">
+      <View className="-mr-2 -mt-3 flex-row items-center">
         {arrow("chevron-up", "Move exercise up", onMoveUp)}
         {arrow("chevron-down", "Move exercise down", onMoveDown)}
         {onRemove && (
@@ -76,7 +77,7 @@ export function ExerciseCardHeader({
             onPress={onRemove}
             accessibilityRole="button"
             accessibilityLabel="Remove exercise"
-            className="px-2 py-2 active:opacity-60"
+            className="min-h-11 justify-center px-2 active:opacity-60"
           >
             <Text className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
               Remove

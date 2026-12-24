@@ -5,7 +5,7 @@ import { FlatList, Pressable, Text, View } from "react-native";
 import { MuscleSetsCard } from "@/components/muscle-sets-card";
 import { TrainingCalendar } from "@/components/training-calendar";
 import { EmptyState, Label, Muted } from "@/components/ui";
-import { formatDateTime, formatWeight, sessionSetCounts, sessionVolume } from "@/domain";
+import { formatDateTime, formatWholeWeight, sessionSetCounts, sessionVolume } from "@/domain";
 import { formatDuration, groupSessionsByWeek, weekHeading } from "@/progress";
 import type { Session } from "@/types";
 import { useAppStore } from "@/store";
@@ -83,14 +83,14 @@ export default function HistoryScreen() {
                     {item.session.dayName ?? "Workout"}
                   </Text>
                   <Muted className="mt-0.5">
-                    {formatDateTime(item.session.endedAt ?? item.session.startedAt)}
+                    {formatDateTime(item.session.startedAt)}
                   </Muted>
                   <Muted className="mt-0.5 tabular-nums">
                     {formatDuration(
                       (item.session.endedAt ?? item.session.startedAt) - item.session.startedAt,
                     )}{" "}
                     · {sessionSetCounts(item.session).done} sets ·{" "}
-                    {formatWeight(sessionVolume(item.session, unit), unit)}
+                    {formatWholeWeight(sessionVolume(item.session, unit), unit)}
                   </Muted>
                 </View>
                 <Ionicons name="chevron-forward" size={16} color="#52525b" />

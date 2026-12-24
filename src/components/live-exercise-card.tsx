@@ -20,7 +20,7 @@ import {
   Segmented,
 } from "@/components/ui";
 import { ExerciseCardHeader } from "@/components/exercise-card-header";
-import { RepRangeRow, RestRow } from "@/components/exercise-targets";
+import { TargetsLine } from "@/components/exercise-targets";
 import type { ExerciseMetaPatch } from "@/components/exercise-targets";
 import { LiveSetRow, kindColumnLabels } from "@/components/set-row";
 import type { SetFieldPatch } from "@/components/set-row";
@@ -184,8 +184,7 @@ const LiveExerciseCardView = function LiveExerciseCard({
 
       <View className="mt-2 flex-row items-center gap-2">
         <Text
-          className="min-w-0 flex-1 text-xs text-zinc-400"
-          numberOfLines={1}
+          className="min-w-0 flex-1 text-xs leading-4 text-zinc-400"
           accessibilityLabel={`${recommendation.title}. ${recommendation.detail}`}
         >
           <Text className="font-semibold text-zinc-200">
@@ -209,26 +208,22 @@ const LiveExerciseCardView = function LiveExerciseCard({
         )}
       </View>
 
-      {!timed && (
-        <RepRangeRow
-          min={entry.targetRepMin ?? 0}
-          max={entry.targetRepMax ?? 0}
-          onChange={onChangeMeta}
-        />
-      )}
-      <RestRow
+      <TargetsLine
+        min={entry.targetRepMin ?? 0}
+        max={entry.targetRepMax ?? 0}
+        timed={timed}
         seconds={entry.restSeconds}
-        onChange={(restSeconds) => onChangeMeta({ restSeconds })}
+        onChange={onChangeMeta}
       />
 
       <View className="mt-3">
         <View className="flex-row items-center gap-1 pb-1">
-          <Label className="w-8 text-center">Set</Label>
-          <Label className={kind === "duration" ? "flex-[2.4]" : "flex-[1.4]"}>
+          <Label className="w-9 text-center">Set</Label>
+          <Label className={kind === "duration" ? "flex-[2.4]" : "flex-[1.7]"}>
             {firstLabel}
           </Label>
           {secondLabel && <Label className="flex-1">{secondLabel}</Label>}
-          <View className="w-[7.5rem]" />
+          <View className="w-32" />
         </View>
         {entry.sets.map((set, i) => (
           <LiveSetRow

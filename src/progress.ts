@@ -362,7 +362,7 @@ export function exerciseSessionRows(
       }
       rows.push({
         sessionId: session.id,
-        at: session.endedAt,
+        at: session.startedAt,
         brand: (entry.machineBrand ?? "").trim(),
         sets,
         bestSet,
@@ -371,7 +371,8 @@ export function exerciseSessionRows(
       });
     }
   }
-  return rows;
+  // Sessions arrive newest-saved first; a workout edited or finished late must still sit by when it started.
+  return rows.sort((a, b) => b.at - a.at);
 }
 
 /** Rows split by machine brand the way lastPerformanceFor splits them; most recently used brand first. */
@@ -438,14 +439,14 @@ export interface WeekGroup {
   sessions: Session[];
 }
 
-/** Finished sessions grouped under their Monday-start week, newest first. */
+/** Finished sessions grouped under the Monday-start week they started in, newest start first. */
 export function groupSessionsByWeek(sessions: Session[]): WeekGroup[] {
   const finished = sessions
     .filter((s) => s.endedAt !== null)
-    .sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
+    .sort((a, b) => b.startedAt - a.startedAt);
   const groups: WeekGroup[] = [];
   for (const session of finished) {
-    const weekStart = startOfWeek(session.endedAt ?? session.startedAt);
+    const weekStart = startOfWeek(session.startedAt);
     const last = groups[groups.length - 1];
     if (last && last.weekStart === weekStart) last.sessions.push(session);
     else groups.push({ weekStart, sessions: [session] });

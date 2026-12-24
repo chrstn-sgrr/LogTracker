@@ -81,7 +81,8 @@ export function LiveSetRow({
             set.jointPain ? "Joint pain flagged" : "Flag joint pain"
           }
           accessibilityState={{ selected: Boolean(set.jointPain) }}
-          className={`h-10 w-7 items-center justify-center rounded-lg border ${
+          hitSlop={{ left: 4, right: 4 }}
+          className={`h-11 w-9 items-center justify-center rounded-lg border ${
             set.jointPain
               ? "border-red-500/50 bg-red-500/15"
               : "border-transparent"
@@ -116,7 +117,7 @@ export function LiveSetRow({
       {prevSet && (
         <Pressable
           onPress={() => onChange(prevPatch(prevSet, kind))}
-          className="mb-1 ml-9 flex-row items-baseline gap-1 active:opacity-60"
+          className="mb-1 ml-9 min-h-11 flex-row items-center gap-1 active:opacity-60"
         >
           <Text className="text-xs text-zinc-500">Prev</Text>
           <Text className="text-xs font-semibold text-zinc-300 tabular-nums">

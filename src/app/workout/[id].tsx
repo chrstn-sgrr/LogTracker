@@ -19,7 +19,7 @@ import {
 import {
   bodyweightExerciseIds,
   exerciseRecommendation,
-  formatWeight,
+  formatWholeWeight,
   lastPerformanceFor,
   readinessLabel,
   readinessStatus,
@@ -169,7 +169,7 @@ export default function WorkoutScreen() {
             </Text>
           </View>
           <Muted className="mt-1 tabular-nums">
-            {formatWeight(sessionVolume(session, unit), unit)} volume
+            {formatWholeWeight(sessionVolume(session, unit), unit)} volume
           </Muted>
         </View>
 

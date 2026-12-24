@@ -1,7 +1,7 @@
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { SetType } from "@/types";
-import { REST_OPTIONS, SET_TYPE_OPTIONS, formatRestDuration } from "@/domain";
+import { SET_TYPE_OPTIONS } from "@/domain";
 import { Sheet } from "@/components/ui";
 import { useAppStore } from "@/store";
 import { getAccentPreset } from "@/theme";
@@ -58,52 +58,6 @@ export function TypeSheet({
               </Pressable>
             );
           })}
-        </View>
-      </ScrollView>
-    </Sheet>
-  );
-}
-
-export function RestSheet({
-  value,
-  onSelect,
-  onClose,
-}: {
-  value: number;
-  onSelect: (seconds: number) => void;
-  onClose: () => void;
-}) {
-  const accentHex = getAccentPreset(useAppStore((s) => s.accentId)).hex;
-  return (
-    <Sheet title="Rest timer" onClose={onClose}>
-      <ScrollView
-        className="mt-3 max-h-64"
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        <View className="gap-1">
-          {REST_OPTIONS.map((seconds) => (
-            <Pressable
-              key={seconds}
-              onPress={() => onSelect(seconds)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: seconds === value }}
-              className={`flex-row items-center justify-between rounded-xl px-3 py-3 ${
-                seconds === value ? "bg-white/[0.08]" : "active:bg-zinc-800"
-              }`}
-            >
-              <Text
-                className={`text-base tabular-nums ${
-                  seconds === value ? "font-bold text-zinc-50" : "text-zinc-300"
-                }`}
-              >
-                {formatRestDuration(seconds)}
-              </Text>
-              {seconds === value && (
-                <Ionicons name="checkmark" size={16} color={accentHex} />
-              )}
-            </Pressable>
-          ))}
         </View>
       </ScrollView>
     </Sheet>

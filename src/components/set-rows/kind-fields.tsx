@@ -87,7 +87,7 @@ function DistanceField({
   }
   return (
     <View
-      className={`h-12 min-w-0 flex-[1.4] flex-row items-center rounded-xl border ${toneFace(tone)}`}
+      className={`h-12 min-w-0 flex-[1.7] flex-row items-center rounded-xl border ${toneFace(tone)}`}
     >
       <TextInput
         className="h-full min-w-0 flex-1 px-2.5 text-base font-semibold text-zinc-50 tabular-nums"

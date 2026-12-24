@@ -54,7 +54,7 @@ export default function ExercisePickerScreen() {
     return recent.length === 0 || swapping
       ? groups
       : [
-          { title: "Recent", data: [{ equipment: "Recently used", exercises: recent }] },
+          { title: "Recent", data: [{ equipment: "", exercises: recent }] },
           ...groups,
         ];
   }, [exercises, sessions, search, swapGroup, swapping]);
@@ -99,7 +99,8 @@ export default function ExercisePickerScreen() {
       <SectionList
         sections={sections}
         keyExtractor={(item, index) => `${item.equipment}-${index}`}
-        contentContainerClassName="px-4 pb-8"
+        // className props do not reach a SectionList content container on web, so the margin is a style.
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
         keyboardShouldPersistTaps="handled"
         stickySectionHeadersEnabled={false}
         renderSectionHeader={({ section }) => {
@@ -120,12 +121,14 @@ export default function ExercisePickerScreen() {
         }}
         renderItem={({ item }) => (
           <View className="mb-2.5 overflow-hidden rounded-xl border border-line bg-surface">
-            <View className="flex-row items-center justify-between bg-white/[0.02] px-3 py-2">
-              <Label>{item.equipment}</Label>
-              <Text className="text-[11px] font-semibold tabular-nums text-zinc-500">
-                {item.exercises.length}
-              </Text>
-            </View>
+            {item.equipment !== "" && (
+              <View className="flex-row items-center justify-between bg-white/[0.02] px-3 py-2">
+                <Label>{item.equipment}</Label>
+                <Text className="text-[11px] font-semibold tabular-nums text-zinc-500">
+                  {item.exercises.length}
+                </Text>
+              </View>
+            )}
             {item.exercises.map((exercise, i) => {
               const selected = picked.includes(exercise.id);
               return (

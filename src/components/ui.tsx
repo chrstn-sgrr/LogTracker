@@ -33,13 +33,18 @@ export function Sheet({
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <View className="flex-1 items-center justify-center p-4">
-        <Pressable className="absolute inset-0 bg-black/70" onPress={onClose} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+          className="absolute inset-0 bg-black/70"
+          onPress={onClose}
+        />
         <View className="w-full max-w-sm rounded-2xl border border-line bg-surface p-5">
           <View className="flex-row items-center justify-between">
             <Text className="text-lg font-bold tracking-tight text-zinc-50">
               {title}
             </Text>
-            <IconButton icon="close" size="sm" onPress={onClose} />
+            <IconButton icon="close" size="sm" label="Close" onPress={onClose} />
           </View>
           {children}
         </View>
@@ -147,7 +152,12 @@ export function ConfirmDialog({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
       <View className="flex-1 items-center justify-center p-4">
-        <Pressable className="absolute inset-0 bg-black/70" onPress={onCancel} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Cancel"
+          className="absolute inset-0 bg-black/70"
+          onPress={onCancel}
+        />
         <View className="w-full max-w-sm rounded-2xl border border-line bg-surface p-5">
           <Title>{title}</Title>
           <Muted className="mt-2">{message}</Muted>
@@ -187,7 +197,7 @@ export function IconButton({
   dim?: boolean;
   label?: string;
 }) {
-  const box = size === "md" ? "h-11 w-11" : "h-10 w-10";
+  const box = size === "md" ? "h-11 w-11" : "h-11 w-10";
   const face = active
     ? "border-accent bg-accent active:opacity-80"
     : dim
@@ -199,6 +209,7 @@ export function IconButton({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
+      hitSlop={size === "sm" ? 2 : 0}
       className={`${box} items-center justify-center rounded-full border ${face}`}
     >
       <Ionicons name={icon} size={size === "md" ? 18 : 16} color={color} />
@@ -373,8 +384,9 @@ export function Chip({
       accessibilityRole={multi ? "checkbox" : "radio"}
       accessibilityLabel={label}
       accessibilityState={{ selected, checked: selected }}
-      className={`rounded-full active:bg-zinc-800 ${
-        size === "sm" ? "px-3 py-2" : "px-4 py-2.5"
+      hitSlop={2}
+      className={`min-h-11 items-center justify-center rounded-full active:bg-zinc-800 ${
+        size === "sm" ? "px-3" : "px-4"
       } ${selected ? "bg-accent" : "border border-line bg-inset"}`}
     >
       <Text
@@ -430,7 +442,12 @@ function NameDialogForm({
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
       <View className="flex-1 items-center justify-center p-4">
-        <Pressable className="absolute inset-0 bg-black/70" onPress={onCancel} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Cancel"
+          className="absolute inset-0 bg-black/70"
+          onPress={onCancel}
+        />
         <View className="w-full max-w-sm rounded-2xl border border-line bg-surface p-5">
           <Title>{title}</Title>
           <Input

@@ -4,7 +4,7 @@ import type { Exercise, SetType, TemplateExercise, TemplateSet, Unit } from "@/t
 import { workingSetNumbers } from "@/domain";
 import { isTimedKind, setKindOf } from "@/set-kinds";
 import { ExerciseCardHeader } from "@/components/exercise-card-header";
-import { RepRangeRow, RestRow } from "@/components/exercise-targets";
+import { TargetsLine } from "@/components/exercise-targets";
 import { RoutineSetRow, kindColumnLabels } from "@/components/set-row";
 import { Label, Muted, Segmented } from "@/components/ui";
 import { useAppStore } from "@/store";
@@ -65,21 +65,18 @@ export function RoutineDayExerciseCard({
         onRemove={onRemoveExercise}
       />
 
-      {!timed && (
-        <RepRangeRow
-          min={entry.repMin ?? 0}
-          max={entry.repMax ?? 0}
-          onChange={(patch) =>
-            onChangeExercise({
-              ...(patch.targetRepMin !== undefined ? { repMin: patch.targetRepMin } : {}),
-              ...(patch.targetRepMax !== undefined ? { repMax: patch.targetRepMax } : {}),
-            })
-          }
-        />
-      )}
-      <RestRow
+      <TargetsLine
+        timed={timed}
+        min={entry.repMin ?? 0}
+        max={entry.repMax ?? 0}
         seconds={entry.restSeconds}
-        onChange={(restSeconds) => onChangeExercise({ restSeconds })}
+        onChange={(patch) =>
+          onChangeExercise({
+            ...(patch.targetRepMin !== undefined ? { repMin: patch.targetRepMin } : {}),
+            ...(patch.targetRepMax !== undefined ? { repMax: patch.targetRepMax } : {}),
+            ...(patch.restSeconds !== undefined ? { restSeconds: patch.restSeconds } : {}),
+          })
+        }
       />
       {!timed && (
       <View className="mt-3 flex-row items-center gap-2">
@@ -95,8 +92,8 @@ export function RoutineDayExerciseCard({
 
       <View className="mt-3">
         <View className="flex-row items-center gap-1.5 pb-1">
-          <Label className="w-8 text-center">Set</Label>
-          <Label className={kind === "duration" ? "flex-[2.4]" : "flex-[1.4]"}>
+          <Label className="w-9 text-center">Set</Label>
+          <Label className={kind === "duration" ? "flex-[2.4]" : "flex-[1.7]"}>
             {firstLabel}
           </Label>
           {kind === "distance_duration" && secondLabel && (

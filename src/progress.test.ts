@@ -179,6 +179,18 @@ describe("exerciseSessionRows", () => {
     session("other", at(2026, 11, 24), [set(95, 5)], {}, "squat"),
   ];
 
+  it("lists sessions by the time they started even when saved out of order", () => {
+    const late = session("late", at(2026, 12, 20, 12), [set(100, 5)], {
+      startedAt: at(2026, 12, 20, 9),
+    });
+    const early = session("early", at(2026, 12, 20, 10), [set(100, 5)], {
+      startedAt: at(2026, 12, 20, 9, 30),
+    });
+    const rows = exerciseSessionRows("bench", [late, early], "lb");
+    expect(rows.map((r) => r.sessionId)).toEqual(["early", "late"]);
+    expect(rows[0].at).toBe(at(2026, 12, 20, 9, 30));
+  });
+
   it("lists finished sessions of the exercise, newest first, without warmups", () => {
     const rows = exerciseSessionRows("bench", sessions, "lb");
     expect(rows.map((r) => r.sessionId)).toEqual(["c", "b", "a"]);
@@ -235,6 +247,19 @@ describe("week grouping", () => {
       ["s2", "s3", "s4"],
       ["s5"],
     ]);
+  });
+
+  // Polish "start-time": History showed 10:41 AM for a workout started at 9:30 AM.
+  it("orders and groups by start time, not finish time", () => {
+    // Started Sunday night and finished Monday morning, so it belongs to the earlier week.
+    const overnight = session("night", at(2026, 12, 21, 1), [set(100, 5)], {
+      startedAt: at(2026, 12, 20, 23),
+    });
+    const monday = session("mon", at(2026, 12, 21, 10, 41), [set(100, 5)], {
+      startedAt: at(2026, 12, 21, 9, 30),
+    });
+    const groups = groupSessionsByWeek([overnight, monday]);
+    expect(groups.map((g) => g.sessions.map((s) => s.id))).toEqual([["mon"], ["night"]]);
   });
 
   it("labels this week, last week and older weeks", () => {

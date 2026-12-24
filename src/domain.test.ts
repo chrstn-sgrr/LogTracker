@@ -15,7 +15,13 @@ import {
   restRemainingSeconds,
   formatRestDuration,
   formatSetLoad,
+  formatSetSummary,
+  formatRepRange,
+  formatTargets,
   formatWeight,
+  formatWholeWeight,
+  sentenceCase,
+  weightInputText,
   generateWarmups,
   groupExercises,
   hasLoggedSets,
@@ -543,6 +549,70 @@ describe("formatWeight", () => {
     expect(formatWeight(12430, "lb")).toBe("12,430 lb");
     expect(formatWeight(1234567.5, "kg")).toBe("1,234,567.5 kg");
     expect(formatWeight(999, "lb")).toBe("999 lb");
+  });
+});
+
+// Polish "weight-width": a 26.25 kg plate must not show as 26.2 or 26.3.
+describe("weights with two decimals", () => {
+  it("keeps up to two decimals in a set's load", () => {
+    expect(formatSetLoad(26.25, "kg", false)).toBe("26.25 kg");
+    expect(formatSetLoad(135, "lb", false)).toBe("135 lb");
+    expect(formatSetLoad(0, "lb", true)).toBe("+0 lb");
+  });
+
+  it("keeps two decimals in the Prev line text", () => {
+    const set = { weight: 26.25, unit: "kg" as const, reps: 8, type: "working" as const };
+    expect(formatSetSummary(set, "weight_reps")).toBe("26.25 kg × 8");
+  });
+
+  it("formatWeight takes the decimals to keep", () => {
+    expect(formatWeight(26.25, "kg", 2)).toBe("26.25 kg");
+    expect(formatWeight(26.254, "kg", 2)).toBe("26.25 kg");
+    expect(formatWeight(26.25, "kg")).toBe("26.3 kg");
+  });
+
+  it("writes the text of a weight box without trailing zeros", () => {
+    expect(weightInputText(26.25)).toBe("26.25");
+    expect(weightInputText(100)).toBe("100");
+    expect(weightInputText(57.870000001)).toBe("57.87");
+    expect(weightInputText(0)).toBe("");
+  });
+});
+
+// Polish "whole-volume": mixed lb and kg sets gave 3,548.9 lb, and the finish summary cut it.
+describe("formatWholeWeight", () => {
+  it("rounds to a whole number with grouped thousands", () => {
+    expect(formatWholeWeight(3548.9, "lb")).toBe("3,549 lb");
+    expect(formatWholeWeight(22425.4, "lb")).toBe("22,425 lb");
+    expect(formatWholeWeight(183.7, "lb")).toBe("184 lb");
+    expect(formatWholeWeight(0, "kg")).toBe("0 kg");
+  });
+});
+
+// Polish "targets-line": rep range and rest fold into one line.
+describe("formatTargets", () => {
+  it("joins the rep range and rest", () => {
+    expect(formatTargets(8, 12, 120)).toBe("8–12 reps · 2:00 rest");
+    expect(formatTargets(5, 5, 90)).toBe("5 reps · 1:30 rest");
+  });
+
+  it("says so when no rep range is set", () => {
+    expect(formatTargets(0, 0, 60)).toBe("No rep range · 1:00 rest");
+  });
+
+  it("reads one-sided ranges", () => {
+    expect(formatRepRange(8, 0)).toBe("8+");
+    expect(formatRepRange(0, 12)).toBe("up to 12");
+    expect(formatRepRange(0, 0)).toBeNull();
+  });
+});
+
+// Polish "consistent-text": muscle groups read "Legs", not "legs".
+describe("sentenceCase", () => {
+  it("raises only the first letter", () => {
+    expect(sentenceCase("legs")).toBe("Legs");
+    expect(sentenceCase("rear delts")).toBe("Rear delts");
+    expect(sentenceCase("")).toBe("");
   });
 });
 
