@@ -90,7 +90,7 @@ function AppLayout() {
         <Stack.Screen name="workout/[id]" options={{ title: "Workout" }} />
         <Stack.Screen name="session/[id]" options={{ title: "Session" }} />
         <Stack.Screen name="exercise/[id]" options={{ title: "Exercise" }} />
-        <Stack.Screen name="folder/[id]" options={{ title: "" }} />
+        <Stack.Screen name="folder/[id]" options={{ title: "Routine" }} />
         <Stack.Screen name="routines" options={{ title: "Routines" }} />
         <Stack.Screen name="template/[id]" options={{ title: "Day" }} />
         <Stack.Screen

@@ -294,6 +294,7 @@ export default function SettingsScreen() {
                 icon="close"
                 size="sm"
                 dim
+                label={`Remove warmup step ${i + 1}`}
                 onPress={() =>
                   setWarmupScheme(
                     warmupScheme.filter((_, index) => index !== i),

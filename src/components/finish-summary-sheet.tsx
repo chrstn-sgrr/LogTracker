@@ -4,7 +4,8 @@ import { RECORD_LABELS, sessionRecordList } from "@/progress";
 import type { RecordKind } from "@/progress";
 import {
   formatElapsed,
-  formatWeight,
+  formatSetLoad,
+  formatWholeWeight,
   sessionSetCounts,
   sessionVolume,
 } from "@/domain";
@@ -14,10 +15,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return (
     <View className="min-w-0 flex-1 rounded-xl border border-line bg-inset p-3">
       <Label>{label}</Label>
-      <Text
-        className="mt-1 text-xl font-bold text-zinc-50 tabular-nums"
-        numberOfLines={1}
-      >
+      <Text className="mt-1 text-xl font-bold text-zinc-50 tabular-nums">
         {value}
       </Text>
     </View>
@@ -51,10 +49,14 @@ export function FinishSummarySheet({
   const records = sessionRecordList(session, recordBadges);
   return (
     <Sheet title="Workout summary" onClose={onClose}>
-      <View className="mt-3 flex-row gap-2">
-        <Stat label="Duration" value={formatElapsed(now - session.startedAt)} />
-        <Stat label="Volume" value={formatWeight(sessionVolume(session, unit), unit)} />
-        <Stat label="Sets" value={`${done}/${total}`} />
+      <View className="mt-3 gap-2">
+        <View className="flex-row">
+          <Stat label="Volume" value={formatWholeWeight(sessionVolume(session, unit), unit)} />
+        </View>
+        <View className="flex-row gap-2">
+          <Stat label="Duration" value={formatElapsed(now - session.startedAt)} />
+          <Stat label="Sets" value={`${done}/${total}`} />
+        </View>
       </View>
       {records.length > 0 && (
         <View className="mt-3 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3">
@@ -69,7 +71,7 @@ export function FinishSummarySheet({
                   "Exercise"}
               </Text>
               <Text className="text-sm text-amber-300 tabular-nums">
-                {formatWeight(set.weight, set.unit)} × {set.reps}
+                {formatSetLoad(set.weight, set.unit, false)} × {set.reps}
                 {" · "}
                 {kinds.map((k) => RECORD_LABELS[k]).join(", ")}
               </Text>

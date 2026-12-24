@@ -23,7 +23,8 @@ export function SetTypeButton({
         accessibilityLabel={`Set type: ${
           SET_TYPE_OPTIONS.find((o) => o.value === type)?.label ?? "Working set"
         }`}
-        className={`h-12 w-8 items-center justify-center rounded-lg active:bg-zinc-800 ${setTypeStyle(type).badgeBg}`}
+        hitSlop={{ top: 0, left: 4, right: 4 }}
+        className={`h-12 w-9 items-center justify-center rounded-lg active:bg-zinc-800 ${setTypeStyle(type).badgeBg}`}
       >
         <Text
           className={`text-sm font-bold tabular-nums ${

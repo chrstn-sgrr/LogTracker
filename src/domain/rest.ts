@@ -28,3 +28,16 @@ export function formatRestDuration(seconds: number): string {
   const total = Math.max(0, Math.round(seconds));
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 }
+
+/** A rep range as shown to people: "8–12", "8+", "up to 12"; null when neither end is set. */
+export function formatRepRange(min: number, max: number): string | null {
+  if (min <= 0 && max <= 0) return null;
+  if (min > 0 && max > 0) return min === max ? String(min) : `${min}–${max}`;
+  return min > 0 ? `${min}+` : `up to ${max}`;
+}
+
+/** The one-line summary of an exercise's targets: "8–12 reps · 2:00 rest". */
+export function formatTargets(min: number, max: number, restSeconds: number): string {
+  const range = formatRepRange(min, max);
+  return `${range ? `${range} reps` : "No rep range"} · ${formatRestDuration(restSeconds)} rest`;
+}

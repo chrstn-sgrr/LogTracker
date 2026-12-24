@@ -257,13 +257,16 @@ export function convertWeight(weight: number, from: Unit, to: Unit): number {
   return from === "kg" ? weight * LB_PER_KG : weight / LB_PER_KG;
 }
 
-/** A set's load: the weight, or for bodyweight sets "+10 lb" and "+0 lb", never "0 lb". */
+/**
+ * A set's load: the weight, or for bodyweight sets "+10 lb" and "+0 lb", never "0 lb".
+ * Keeps two decimals because plates like 26.25 kg are typed that way.
+ */
 export function formatSetLoad(
   weight: number,
   unit: Unit,
   bodyweight: boolean,
 ): string {
-  const text = formatWeight(Math.max(weight, 0), unit);
+  const text = formatWeight(Math.max(weight, 0), unit, 2);
   return bodyweight ? `+${text}` : text;
 }
 
@@ -288,13 +291,33 @@ export function formatSetSummary(set: KindedSet, kind: SetKind): string {
   }
 }
 
-export function formatWeight(weight: number, unit: Unit): string {
-  const rounded = Math.round(weight * 10) / 10;
-  const display = rounded % 1 === 0 ? String(rounded) : rounded.toFixed(1);
+/** Group digits by hand: Intl output varies by device locale and by Hermes build. */
+function groupDigits(display: string): string {
   const [whole, fraction] = display.split(".");
-  // Manual grouping: Intl output varies by device locale and by Hermes build.
   const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return `${fraction ? `${grouped}.${fraction}` : grouped} ${unit}`;
+  return fraction ? `${grouped}.${fraction}` : grouped;
+}
+
+/** A weight with up to `decimals` decimals and no trailing zeros, such as "26.25 kg" or "100 lb". */
+export function formatWeight(weight: number, unit: Unit, decimals = 1): string {
+  const scale = 10 ** decimals;
+  const rounded = Math.round(weight * scale) / scale;
+  return `${groupDigits(String(Number(rounded.toFixed(decimals))))} ${unit}`;
+}
+
+/** A total, such as a workout's volume or an estimated 1RM, in whole units: "3,549 lb". */
+export function formatWholeWeight(weight: number, unit: Unit): string {
+  return `${groupDigits(String(Math.round(weight)))} ${unit}`;
+}
+
+/** "legs" becomes "Legs"; only the first letter changes, so "Rear delts, upper back" keeps its own casing. */
+export function sentenceCase(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** The text shown in a weight box: up to two decimals, no trailing zeros, empty for 0. */
+export function weightInputText(weight: number): string {
+  return weight > 0 ? String(Math.round(weight * 100) / 100) : "";
 }
 
 /** A weight shown in another unit, to one decimal, so a blank box never hides a saved value. */

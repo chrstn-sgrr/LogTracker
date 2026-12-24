@@ -1,10 +1,9 @@
 import { Text, TextInput, View } from "react-native";
 import type { RecordKind } from "@/progress";
 import type { Exercise, SessionExercise, SetEntry, SetValuePatch } from "@/types";
-import { formatSetLoad, formatSetSummary, workingSetNumbers } from "@/domain";
+import { formatRepRange, formatSetLoad, formatSetSummary, workingSetNumbers } from "@/domain";
 import { isTimedKind, setKindOf } from "@/set-kinds";
 import { ExerciseCardHeader } from "@/components/exercise-card-header";
-import { rangeLabel } from "@/components/exercise-targets";
 import { EditableFinishedSetRow, FinishedSetRow } from "@/components/set-row";
 import { Button, Label, Muted } from "@/components/ui";
 
@@ -43,7 +42,7 @@ export function FinishedExerciseCard({
   const bodyweight = kind === "bodyweight_reps";
   const setNumbers = workingSetNumbers(entry.sets);
   const brand = (entry.machineBrand ?? "").trim();
-  const target = rangeLabel(entry.targetRepMin ?? 0, entry.targetRepMax ?? 0);
+  const target = formatRepRange(entry.targetRepMin ?? 0, entry.targetRepMax ?? 0);
   return (
     <View className="rounded-2xl border border-line bg-surface p-4">
       <ExerciseCardHeader

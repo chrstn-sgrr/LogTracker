@@ -24,6 +24,8 @@ import {
   isBodyweightExercise,
   formatDateTime,
   formatWeight,
+  formatWholeWeight,
+  sentenceCase,
   normalizeBrand,
 } from "@/domain";
 import {
@@ -57,7 +59,9 @@ function MetaRow({ label, value }: { label: string; value?: string }) {
   return (
     <View className="flex-row items-baseline gap-2">
       <Label className="w-28">{label}</Label>
-      <Text className="flex-1 text-sm font-semibold text-zinc-100">{value}</Text>
+      <Text className="flex-1 text-sm font-semibold text-zinc-100">
+        {sentenceCase(value)}
+      </Text>
     </View>
   );
 }
@@ -182,7 +186,7 @@ export default function ExerciseDetailScreen() {
             <MetaRow label="Primary" value={exercise.primaryMuscle} />
             <MetaRow
               label="Secondary"
-              value={exercise.secondaryMuscles?.join(", ")}
+              value={exercise.secondaryMuscles?.map(sentenceCase).join(", ")}
             />
             <MetaRow label="Equipment" value={exercise.equipment} />
             <MetaRow label="Muscle group" value={exercise.muscleGroup} />
@@ -217,7 +221,7 @@ export default function ExerciseDetailScreen() {
                 {records.bestOneRepMax > 0 && (
                   <RecordStat
                     label="Est. 1RM"
-                    value={formatWeight(records.bestOneRepMax, unit)}
+                    value={formatWholeWeight(records.bestOneRepMax, unit)}
                   />
                 )}
                 {records.mostReps && (
@@ -360,7 +364,7 @@ export default function ExerciseDetailScreen() {
                       <Text className="text-xs text-zinc-400 tabular-nums">
                         {bodyweight
                           ? `Best ${row.bestReps} reps`
-                          : `1RM ~${formatWeight(row.oneRepMax, unit)}`}
+                          : `1RM ~${formatWholeWeight(row.oneRepMax, unit)}`}
                       </Text>
                     )}
                   </View>

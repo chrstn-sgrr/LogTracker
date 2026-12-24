@@ -19,7 +19,7 @@ import {
   bodyweightExerciseIds,
   formatClockTime,
   formatDateTime,
-  formatWeight,
+  formatWholeWeight,
   lastPerformanceFor,
   resolveWorkoutTimes,
   sessionSetCounts,
@@ -84,7 +84,7 @@ export default function SessionDetailScreen() {
         <Card>
           <Title className="text-xl">{session.dayName ?? "Workout"}</Title>
           <Muted className="mt-1">
-            {formatDateTime(session.endedAt ?? session.startedAt)}
+            {formatDateTime(session.startedAt)}
           </Muted>
           <View className="mt-3 flex-row gap-4">
             {session.endedAt !== null && (
@@ -104,7 +104,7 @@ export default function SessionDetailScreen() {
             <View>
               <Label>Volume</Label>
               <Text className="mt-0.5 text-base font-semibold text-zinc-50 tabular-nums">
-                {formatWeight(sessionVolume(session, unit), unit)}
+                {formatWholeWeight(sessionVolume(session, unit), unit)}
               </Text>
             </View>
             {badges.size > 0 && (
