@@ -15,7 +15,7 @@ The current product scope covers:
 
 - Workout logging: sessions, exercises, sets, weight, repetitions, and completion
 - Workout routines: folders of day templates that can start a workout session
-- Exercise tracking with a seeded library of 250 exercises and user-created custom exercises
+- Exercise tracking with a seeded library of 288 exercises and user-created custom exercises
 - Per-exercise configuration: machine brand, notes, rep-range target, rest time, and auto warmups
 - Set types: working, warmup, drop set, AMRAP, failure, and back off
 - Previous-performance comparison with yellow, green, and purple set highlights
@@ -54,7 +54,7 @@ The system must prioritize:
 
 5. **Reliable local data**
    - Workout data, routines, custom exercises, bodyweight entries, and settings are persisted locally and survive reloads.
-   - The 250 seeded exercises ship with the app and are rebuilt on load instead of being stored.
+   - The 288 seeded exercises ship with the app and are rebuilt on load instead of being stored.
 
 6. **Future extensibility**
    - The data model should continue to support workout feedback, subjective notes, and progression data.
@@ -131,7 +131,7 @@ The system must prioritize:
                             └──────────────────────────────────┘
 ```
 
-There is no synchronization code. The only network calls are Clerk's, and only when its key is set. A versioned JSON snapshot of sessions, the active session, routines, custom exercises, bodyweight entries, and settings is written through Zustand's `persist` middleware to the Expo SQLite key-value store on Android/iOS and `window.localStorage` on web, split into entries (see section 13.1). The 250 seeded exercises are not saved; they are rebuilt from the app bundle on load and merged ahead of restored custom exercises. A fresh install or cleared storage starts from defaults.
+There is no synchronization code. The only network calls are Clerk's, and only when its key is set. A versioned JSON snapshot of sessions, the active session, routines, custom exercises, bodyweight entries, and settings is written through Zustand's `persist` middleware to the Expo SQLite key-value store on Android/iOS and `window.localStorage` on web, split into entries (see section 13.1). The 288 seeded exercises are not saved; they are rebuilt from the app bundle on load and merged ahead of restored custom exercises. A fresh install or cleared storage starts from defaults.
 
 ---
 
@@ -304,7 +304,7 @@ The default rest time is 90 seconds. Per-exercise rest can be set in the routine
 
 ## 6.8 Exercise Library
 
-- 250 seeded exercises are generated into `src/guide-exercises.ts` from the `@bryllim/workout-guide` manifest by `scripts/import-workout-guide.mjs`.
+- 288 seeded exercises are generated into `src/guide-exercises.ts` from the `@bryllim/workout-guide` manifest by `scripts/import-workout-guide.mjs`. The script also copies each exercise's 512 px pose picture to `assets/poses/` and generates `src/pose-images.ts`; the pictures are CC BY-SA 4.0, credited in Settings.
 - Seeded IDs are `guide:<slug>`, stable across app versions.
 - The import includes weight-and-rep and bodyweight-and-rep exercises, excludes stretches, and maps guide muscles to the six LogTracker muscle groups.
 - Users can create custom exercises with a name, muscle group, and free-weight or machine equipment. Custom exercises appear alongside the seeded list.
@@ -327,7 +327,7 @@ State held in the store:
 
 Store actions cover creating and editing exercises, starting and finishing or discarding sessions, adding and updating sets and session exercises, storing readiness, logging bodyweight, and managing folders, templates, template exercises, and template sets.
 
-Persistence is wired into the store with Zustand's `persist` middleware. `src/persistence.ts` defines the storage key (`logtracker.state`), schema version 3 (version 2: record ids are UUIDs; version 3: updatedAt, deletedAt and positions), and the persisted snapshot: custom exercises plus sessions, active session id, settings, bodyweight entries, folders, and templates. Seeded exercises are omitted by `selectPersistedState` and rebuilt by `mergePersistedState` on hydration, so the 250-entry seed library is never written to storage and cannot duplicate on load.
+Persistence is wired into the store with Zustand's `persist` middleware. `src/persistence.ts` defines the storage key (`logtracker.state`), schema version 3 (version 2: record ids are UUIDs; version 3: updatedAt, deletedAt and positions), and the persisted snapshot: custom exercises, exercise notes (one per exercise, kept in every routine and workout) plus sessions, active session id, settings, bodyweight entries, folders, and templates. Seeded exercises are omitted by `selectPersistedState` and rebuilt by `mergePersistedState` on hydration, so the 288-entry seed library is never written to storage and cannot duplicate on load.
 
 Version 3 saves the snapshot as separate entries: `logtracker.state` (records, plus the list of session years), `logtracker.state.device` (open workout, rest end, accent, corners) and `logtracker.state.sessions.<year>` (one per start year, rewritten only when one of its workouts changed; the main entry is written last). Writes stay off until the first read has finished and whenever a read failed; the banner says why, and Replace data lifts either block. Sessions, folders, routine days, custom exercises and weigh-ins carry `updatedAt` and `deletedAt`; a delete moves the record to the store's `trash`, so no view reads it, and the saved snapshot keeps it as a mark. Last and latest reads sort by start time, and days and exercises carry `position`. On phones an entry missing from SQLite is copied once from AsyncStorage.
 
@@ -445,7 +445,7 @@ npx expo export -p web # static web build in dist/
 
 ## 13.1 Local Persistence
 
-Local persistence is built: a versioned JSON snapshot (schema version 3, key `logtracker.state` plus device and per-year session entries) is written through Zustand's `persist` middleware to the Expo SQLite key-value store on phones and local storage on the web, debounced about 500 ms after the last state change and flushed when the app goes to the background or the page hides. It covers sessions, the active session id, routines (folders and day templates), custom exercises, bodyweight entries, and settings. The 250 seeded exercises are excluded from the saved state and rebuilt from the app bundle on hydration, so seed IDs stay stable without duplicating or storing seed records.
+Local persistence is built: a versioned JSON snapshot (schema version 3, key `logtracker.state` plus device and per-year session entries) is written through Zustand's `persist` middleware to the Expo SQLite key-value store on phones and local storage on the web, debounced about 500 ms after the last state change and flushed when the app goes to the background or the page hides. It covers sessions, the active session id, routines (folders and day templates), custom exercises, bodyweight entries, and settings. The 288 seeded exercises are excluded from the saved state and rebuilt from the app bundle on hydration, so seed IDs stay stable without duplicating or storing seed records.
 
 The persistence layer lives in `src/persistence.ts` with the device adapters in `src/storage.ts` (web) and `src/storage.native.ts` (phones). It includes schema versioning, a migration entry point for older snapshots, validation and safe reset for corrupt or invalid fields, and a guard that ignores and does not overwrite snapshots from newer schema versions, or data that could not be read, unless an explicit Replace data import lifts it. The running rest's end time (`restEndsAt`) is persisted with an open workout; other temporary UI state remains in screen components.
 

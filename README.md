@@ -5,7 +5,7 @@ the web from one codebase.
 
 - Log workouts set by set, with auto warmups and a readiness check-in.
 - Plan routines as folders of days and start a workout from a day.
-- Browse a bundled library of 250 exercises and add your own.
+- Browse a bundled library of 288 exercises, each with a pose picture, and add your own. Timed, distance and assisted exercises log seconds, metres or assistance. Swap an exercise for one workout, keep a note on an exercise across routines, and start from full-body, upper/lower or push/pull/legs routines.
 - Track bodyweight and see progress in volume and history.
 
 All data is saved on the device (Expo's SQLite key-value store on iOS and
