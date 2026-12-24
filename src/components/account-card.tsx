@@ -174,8 +174,9 @@ function ClerkAccountCard() {
       ) : (
         <>
           <Muted className="mt-1">
-            Optional. Signing in backs up your workouts and syncs them across
-            your devices. They stay on this device whether or not you sign in.
+            {syncEngine
+              ? "Optional. Signing in backs up your workouts and syncs them across your devices. They stay on this device whether or not you sign in."
+              : "Optional. Your workouts stay on this device whether or not you sign in."}
           </Muted>
           <View className="mt-3 flex-row gap-2">
             <Button title="Sign in" size="sm" onPress={() => start("sign-in")} />

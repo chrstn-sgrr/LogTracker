@@ -1,5 +1,6 @@
 import { DEFAULT_WARMUP_SCHEME } from "../domain";
 import type { WarmupStep } from "../domain";
+import { sanitizePersistedState } from "../persistence";
 import type { KeyValueStorage } from "../persistence";
 import { createSeedExercises } from "../seed";
 import type { Unit } from "../types";
@@ -215,13 +216,23 @@ export function createSyncEngine(deps: SyncDeps) {
     const remoteAt = row ? Date.parse(String(row.updated_at)) : NaN;
     refreshSettingsStamp(acc);
     if (row && Number.isFinite(remoteAt) && acc.settings) {
-      if (remoteAt > acc.settings.updatedAt) {
-        const unit: Unit = row.unit === "kg" ? "kg" : "lb";
-        const steps = parseWarmupScheme(row.warmup_scheme);
-        const next = { ...store.getState(), unit, warmupScheme: steps ?? store.getState().warmupScheme };
-        store.setState({ unit, warmupScheme: next.warmupScheme });
-        acc.settings = { sig: settingsSig(next), updatedAt: remoteAt, synced: remoteAt };
-      } else if (remoteAt === acc.settings.updatedAt) {
+      const clean = sanitizePersistedState({
+        unit: row.unit,
+        warmupScheme: row.warmup_scheme,
+      });
+      // The sanitizer falls back to defaults for what it rejects; a row that
+      // changes under it is malformed, so it is ignored rather than applied.
+      const valid =
+        clean.unit === row.unit &&
+        JSON.stringify(clean.warmupScheme) === JSON.stringify(row.warmup_scheme);
+      if (valid && remoteAt > acc.settings.updatedAt) {
+        store.setState({ unit: clean.unit, warmupScheme: clean.warmupScheme });
+        acc.settings = {
+          sig: settingsSig(store.getState()),
+          updatedAt: remoteAt,
+          synced: remoteAt,
+        };
+      } else if (valid && remoteAt === acc.settings.updatedAt) {
         acc.settings.synced = remoteAt;
       }
     }
@@ -482,7 +493,7 @@ export function createSyncEngine(deps: SyncDeps) {
     },
 
     /** Changes the account does not hold yet, for the sign-out warning. */
-    pendingChanges: countPending,
+    pendingChanges: () => countPending() + rejected.size,
 
     /**
      * After Replace data while signed in: the imported records become the
@@ -517,23 +528,3 @@ export function createSyncEngine(deps: SyncDeps) {
 }
 
 export type SyncEngine = ReturnType<typeof createSyncEngine>;
-
-function parseWarmupScheme(value: unknown): WarmupStep[] | null {
-  if (!Array.isArray(value)) return null;
-  const steps: WarmupStep[] = [];
-  for (const step of value) {
-    if (
-      typeof step !== "object" ||
-      step === null ||
-      typeof (step as WarmupStep).percent !== "number" ||
-      typeof (step as WarmupStep).reps !== "string"
-    ) {
-      return null;
-    }
-    steps.push({
-      percent: (step as WarmupStep).percent,
-      reps: (step as WarmupStep).reps,
-    });
-  }
-  return steps;
-}

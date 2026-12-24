@@ -7,7 +7,7 @@ import type { Session } from "../types";
 import { PULL_OVERLAP_MS, SyncError, createSyncEngine, retryDelayMs } from "./engine";
 import type { SyncClient } from "./engine";
 import { applyRemote, recordsFromRows, recordsOf } from "./merge";
-import { COLLECTIONS, TABLE, fromRow, isUploadable, keyColumn, toRow } from "./rows";
+import { COLLECTIONS, TABLE, fromRow, isUploadable, toRow } from "./rows";
 import type { Collection, SyncRow, SyncTable } from "./rows";
 
 // Source: the sync spec from the plan this work builds on (LOGT-42 report):
@@ -147,8 +147,7 @@ describe("row mapping", () => {
     expect(isUploadable("exercises", builtIn)).toBe(false);
   });
 
-  it("keeps a note's exercise id as the row key, not an id column", () => {
-    expect(keyColumn("exerciseNotes")).toBe("exercise_id");
+  it("stores a note under its exercise id", () => {
     const row = toRow("exerciseNotes", { id: "guide:bench-press", text: "Pause", updatedAt: 5 } as never);
     expect(row).toMatchObject({ exercise_id: "guide:bench-press", body: "Pause" });
     expect(fromRow("exerciseNotes", { ...row, server_updated_at: "x" })).toMatchObject({
@@ -333,6 +332,18 @@ describe("syncing through the engine", () => {
     expect(server.row("user_settings", "settings")).toMatchObject({ unit: "kg" });
   });
 
+  it("ignores an account settings row with warmup steps the app would not accept", async () => {
+    const { store, server, engine } = setup();
+    server.put("user_settings", {
+      unit: "lb",
+      warmup_scheme: [{ percent: 250, reps: "6" }],
+      updated_at: "2026-12-30T00:00:00.000Z",
+    });
+    await engine.signIn("user_a");
+    expect(store.getState().unit).toBe("kg");
+    expect(store.getState().warmupScheme).toHaveLength(2);
+  });
+
   it("stays quiet and keeps logging while offline, then syncs at growing intervals", async () => {
     const { store, server, engine } = setup();
     await engine.signIn("user_a");
@@ -374,6 +385,8 @@ describe("syncing through the engine", () => {
       store.getState().sessions.filter((s) => s.endedAt !== null).length - 1,
     );
     expect(engine.getStatus()).toMatchObject({ phase: "error", message: "1 change could not be uploaded." });
+    // Signing out must warn about the change the card says is not uploaded.
+    expect(engine.pendingChanges()).toBe(1);
   });
 
   it("does nothing while saving is off", async () => {

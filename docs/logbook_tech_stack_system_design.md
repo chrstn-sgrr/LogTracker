@@ -88,7 +88,7 @@ The system must prioritize:
 | Record-level database | Expo SQLite tables | Not built; SQLite is used only as a key-value store for the versioned JSON snapshot |
 | Accounts | Clerk (`@clerk/expo`, hosted authentication) | Built and optional: Settings has an Account section when `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` is set |
 | Cloud sync | Supabase PostgreSQL with Row-Level Security | Client in `src/supabase.ts` when its keys are set; tables in `supabase/migrations`; signed-in sync in `src/sync/` (section 13.2) |
-| Remote state | TanStack Query | Not installed; only relevant if remote sync is added |
+| Remote state | TanStack Query | Not installed; the sync reads the Zustand store and subscribes to it directly |
 | Forms and validation | React Hook Form and Zod | Not installed; current forms use local component state |
 | Secure storage | Expo SecureStore | Installed; holds Clerk's session token on phones |
 | Component and end-to-end testing | React Native Testing Library, Maestro or Detox | Not configured |

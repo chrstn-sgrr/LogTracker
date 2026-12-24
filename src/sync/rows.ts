@@ -90,11 +90,6 @@ export function isUploadable(
   }
 }
 
-/** The column that identifies a record within its owner. */
-export function keyColumn(collection: Collection): string {
-  return collection === "exerciseNotes" ? "exercise_id" : "id";
-}
-
 export function toRow(collection: Collection, record: StampedRecord): SyncRow {
   const stamps = {
     updated_at: iso(record.updatedAt),
