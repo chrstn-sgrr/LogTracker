@@ -552,7 +552,9 @@ const doneSession = (id: string, templateId: string | undefined, endedAt: number
   startedAt: (endedAt ?? 0) - 3_600_000,
   endedAt,
   templateId,
-  exercises: exerciseIds.map((exerciseId, i) => ({ id: `${id}-${i}`, exerciseId, sets: [] })),
+  exercises: exerciseIds.length
+    ? exerciseIds.map((exerciseId, i) => ({ id: `${id}-${i}`, exerciseId, sets: [] }))
+    : [{ id: `${id}-0`, exerciseId: "bench", sets: [{ id: `${id}-s`, weight: 100, unit: "lb", reps: 5, done: true }] }],
 });
 
 describe("routine day history", () => {

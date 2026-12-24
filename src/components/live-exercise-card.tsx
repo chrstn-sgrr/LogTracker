@@ -124,6 +124,7 @@ export function LiveExerciseCard({
             prevSet={matchingPrevSet(entry.sets, i, prevPerformance?.sets)}
             bodyweight={bodyweight}
             records={recordBadges?.get(set.id)}
+            range={{ min: entry.targetRepMin ?? 0, max: entry.targetRepMax ?? 0 }}
             onChange={(patch) => onChangeSet(set.id, patch)}
             onRemove={() => onRemoveSet(set.id)}
           />

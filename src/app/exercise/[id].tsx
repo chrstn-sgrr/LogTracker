@@ -17,6 +17,8 @@ import { TrendChart } from "@/components/trend-chart";
 import {
   convertWeight,
   countSessionsUsing,
+  formatSetLoad,
+  isBodyweightExercise,
   formatDateTime,
   formatWeight,
   normalizeBrand,
@@ -69,18 +71,28 @@ export default function ExerciseDetailScreen() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [brandKey, setBrandKey] = useState<string | null>(null);
 
+  const bodyweight = isBodyweightExercise(exercise);
   const rows = useMemo(
-    () => exerciseSessionRows(id, sessions, unit),
-    [id, sessions, unit],
+    () => exerciseSessionRows(id, sessions, unit, bodyweight),
+    [id, sessions, unit, bodyweight],
   );
   const brandGroups = useMemo(() => splitRowsByBrand(rows), [rows]);
   const records = useMemo(
-    () => recordSummary(computeRecords(sessions).get(id), unit),
-    [id, sessions, unit],
+    () =>
+      recordSummary(
+        computeRecords(sessions, bodyweight ? new Set([id]) : undefined).get(id),
+        unit,
+      ),
+    [id, sessions, unit, bodyweight],
   );
   const group =
     brandGroups.find((g) => normalizeBrand(g.brand) === brandKey) ??
     brandGroups[0];
+
+  const chartValues = (group?.rows ?? [])
+    .map((r) => (bodyweight ? r.bestReps : r.oneRepMax))
+    .filter((value) => value > 0)
+    .reverse();
 
   if (!hydrated) return <LoadingState />;
   if (!exercise) {
@@ -119,19 +131,36 @@ export default function ExerciseDetailScreen() {
 
         {records && (
           <View className="flex-row gap-2">
-            <RecordStat label="Heaviest" value={formatWeight(records.heaviest, unit)} />
-            <RecordStat
-              label="Est. 1RM"
-              value={formatWeight(records.bestOneRepMax, unit)}
-            />
-            {records.mostReps && (
-              <RecordStat
-                label="Most reps"
-                value={`${records.mostReps.reps} × ${formatWeight(
-                  records.mostReps.weight,
-                  unit,
-                )}`}
-              />
+            {bodyweight ? (
+              records.mostReps && (
+                <RecordStat
+                  label="Most reps"
+                  value={`${records.mostReps.reps} × ${formatSetLoad(
+                    records.mostReps.weight,
+                    unit,
+                    true,
+                  )}`}
+                />
+              )
+            ) : (
+              <>
+                <RecordStat label="Heaviest" value={formatWeight(records.heaviest, unit)} />
+                {records.bestOneRepMax > 0 && (
+                  <RecordStat
+                    label="Est. 1RM"
+                    value={formatWeight(records.bestOneRepMax, unit)}
+                  />
+                )}
+                {records.mostReps && (
+                  <RecordStat
+                    label="Most reps"
+                    value={`${records.mostReps.reps} × ${formatWeight(
+                      records.mostReps.weight,
+                      unit,
+                    )}`}
+                  />
+                )}
+              </>
             )}
           </View>
         )}
@@ -150,14 +179,11 @@ export default function ExerciseDetailScreen() {
                 ))}
               </View>
             )}
-            {group.rows.length > 1 && (
+            {chartValues.length > 1 && (
               <Card>
-                <Label>Estimated 1RM over time</Label>
+                <Label>{bodyweight ? "Best reps over time" : "Estimated 1RM over time"}</Label>
                 <View className="mt-2">
-                  <TrendChart
-                    values={group.rows.map((r) => r.oneRepMax).reverse()}
-                    height={96}
-                  />
+                  <TrendChart values={chartValues} height={96} />
                 </View>
               </Card>
             )}
@@ -175,21 +201,26 @@ export default function ExerciseDetailScreen() {
                     <Text className="text-sm font-semibold text-zinc-50">
                       {formatDateTime(row.at)}
                     </Text>
-                    <Text className="text-xs text-zinc-400 tabular-nums">
-                      1RM ~{formatWeight(row.oneRepMax, unit)}
-                    </Text>
+                    {(bodyweight || row.oneRepMax > 0) && (
+                      <Text className="text-xs text-zinc-400 tabular-nums">
+                        {bodyweight
+                          ? `Best ${row.bestReps} reps`
+                          : `1RM ~${formatWeight(row.oneRepMax, unit)}`}
+                      </Text>
+                    )}
                   </View>
                   <Text className="mt-1 text-sm text-zinc-300 tabular-nums">
                     {row.sets
                       .map(
                         (s) =>
-                          `${formatWeight(convertWeight(s.weight, s.unit, unit), unit)} × ${s.reps}`,
+                          `${formatSetLoad(convertWeight(s.weight, s.unit, unit), unit, bodyweight)} × ${s.reps}`,
                       )
                       .join("   ")}
                   </Text>
                   {row.bestSet && (
                     <Muted className="mt-1 tabular-nums">
-                      Best set {formatWeight(row.bestSet.weight, row.bestSet.unit)} ×{" "}
+                      Best set{" "}
+                      {formatSetLoad(row.bestSet.weight, row.bestSet.unit, bodyweight)} ×{" "}
                       {row.bestSet.reps}
                     </Muted>
                   )}

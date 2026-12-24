@@ -2,8 +2,8 @@ import { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { SetEntry, SetType, TemplateSet, Unit } from "@/types";
-import type { SetHighlights, SetProgress } from "@/domain";
-import { formatSetLoad, setHighlights } from "@/domain";
+import { formatSetLoad, setHighlights, weightInUnit } from "@/domain";
+import type { RepRange, SetHighlights, SetProgress } from "@/domain";
 import { IconButton } from "@/components/ui";
 import { SET_TYPE_OPTIONS, TypeSheet } from "@/components/exercise-sheets";
 import { parseRepInput } from "@/components/exercise-targets";
@@ -107,8 +107,8 @@ function WeightField({
   onChange: (weight: number, unit: Unit) => void;
 }) {
   const shownUnit = lockedUnit ?? unit;
-  // A weight stored in another unit is never shown under the locked unit's label.
-  const shownWeight = unit === shownUnit ? weight : 0;
+  // A weight saved in the other unit is converted, never shown under the wrong label or blank.
+  const shownWeight = unit === shownUnit ? weight : weightInUnit(weight, unit, shownUnit);
   const [draft, setDraft] = useState({
     text: shownWeight > 0 ? String(shownWeight) : "",
     forWeight: shownWeight,
@@ -218,6 +218,7 @@ export function LiveSetRow({
   prevSet,
   bodyweight = false,
   records,
+  range,
   onChange,
   onRemove,
 }: {
@@ -227,13 +228,15 @@ export function LiveSetRow({
   number: number | null;
   prevSet: SetEntry | null;
   bodyweight?: boolean;
+  /** The exercise's rep range, which sets the highlight for a planned weight jump. */
+  range?: RepRange;
   /** Records this set beat. */
   records?: RecordKind[];
   onChange: (patch: SetFieldPatch) => void;
   onRemove: () => void;
 }) {
   const highlights: SetHighlights = prevSet
-    ? setHighlights(set, prevSet, bodyweight)
+    ? setHighlights(set, prevSet, bodyweight, range)
     : { weight: null, reps: null };
   return (
     <>
@@ -399,7 +402,7 @@ export function FinishedSetRow({
   );
 }
 
-/** A saved set being corrected: type, weight and reps are editable, nothing else. */
+/** A saved set being corrected: type, weight, reps and the done tick are editable, and it can be removed. */
 export function EditableFinishedSetRow({
   set,
   index,
@@ -407,13 +410,17 @@ export function EditableFinishedSetRow({
   records,
   bodyweight = false,
   onChange,
+  onRemove,
 }: {
   set: SetEntry;
   index: number;
   number: number | null;
   records?: RecordKind[];
   bodyweight?: boolean;
-  onChange: (patch: Partial<Pick<SetEntry, "weight" | "unit" | "reps" | "type">>) => void;
+  onChange: (
+    patch: Partial<Pick<SetEntry, "weight" | "unit" | "reps" | "type" | "done">>,
+  ) => void;
+  onRemove: () => void;
 }) {
   return (
     <View className={`py-2 ${rowBorder(index)}`}>
@@ -440,13 +447,14 @@ export function EditableFinishedSetRow({
           returnKeyType="done"
           accessibilityLabel="Reps"
         />
-        <Text
-          className={`w-16 text-right text-[11px] font-bold uppercase tracking-[0.12em] ${
-            set.done ? "text-accent" : "text-zinc-600"
-          }`}
-        >
-          {set.done ? "Done" : "Skipped"}
-        </Text>
+        <IconButton
+          icon="checkmark"
+          size="sm"
+          active={set.done}
+          label={set.done ? "Mark set not done" : "Mark set done"}
+          onPress={() => onChange({ done: !set.done })}
+        />
+        <IconButton icon="close" size="sm" dim label="Remove set" onPress={onRemove} />
       </View>
       {records && records.length > 0 && (
         <View className="ml-9 mt-1">

@@ -16,7 +16,8 @@ export function normalizeBrand(brand?: string): string {
 
 /**
  * Sessions are expected newest-first in the store.
- * Returns the most recent session exercise (with at least one set)
+ * Returns the most recent session exercise (with at least one done set;
+ * an exercise that was only planned or skipped is not last time)
  * for `exerciseId` and `machineBrand`, optionally ignoring sessions
  * started at or after `beforeStartedAt` (used to exclude the session
  * currently being logged). Different brands progress separately;
@@ -37,7 +38,7 @@ export function lastPerformanceFor(
       (e) =>
         e.exerciseId === exerciseId && normalizeBrand(e.machineBrand) === wanted,
     );
-    if (entry && entry.sets.length > 0) {
+    if (entry && entry.sets.some((set) => set.done)) {
       return entry;
     }
   }
@@ -49,6 +50,21 @@ export function isBodyweightExercise(
   exercise: Pick<Exercise, "exerciseType"> | undefined,
 ): boolean {
   return exercise?.exerciseType === "bodyweight_reps";
+}
+
+/** A target rep range; 0 means unset. */
+export interface RepRange {
+  min: number;
+  max: number;
+}
+
+/** Ids of the exercises that log reps with an added load only. */
+export function bodyweightExerciseIds(
+  exercises: Pick<Exercise, "id" | "exerciseType">[],
+): Set<string> {
+  return new Set(
+    exercises.filter((e) => isBodyweightExercise(e)).map((e) => e.id),
+  );
 }
 
 export type SetProgress = "yellow" | "green" | "purple";
@@ -64,13 +80,15 @@ export interface SetHighlights {
  * weight: +1 equivalent rep = green, +2 or more = purple, otherwise yellow.
  * Progressing sets highlight changed weight and increased reps; non-progressing
  * sets highlight whichever boxes changed (both when identical).
- * Bodyweight sets are judged by reps alone: +1 rep = green, +2 or more =
+ * When last time reached the top of `range`, a heavier weight that stays in
+ * the range is green. Bodyweight sets are judged by reps alone: +1 rep = green, +2 or more =
  * purple, and a changed added weight is only marked yellow.
  */
 export function setHighlights(
   current: Pick<SetEntry, "weight" | "unit" | "reps" | "type">,
   previous: Pick<SetEntry, "weight" | "unit" | "reps" | "type">,
   bodyweight = false,
+  range?: RepRange,
 ): SetHighlights {
   if (bodyweight) return bodyweightHighlights(current, previous);
   if (
@@ -88,6 +106,21 @@ export function setHighlights(
     (currentWeight * current.reps - previous.weight * previous.reps) /
     previous.weight;
   const eps = 1e-9;
+  const weightRaised = currentWeight > previous.weight * (1 + 1e-6);
+  if (
+    weightRaised &&
+    range &&
+    range.max > 0 &&
+    previous.reps >= range.max &&
+    current.reps >= Math.max(range.min, 1)
+  ) {
+    // The planned jump: last time reached the top of the range, so a heavier
+    // weight that stays in the range is progress even though volume per rep drops.
+    return {
+      weight: "green",
+      reps: current.reps !== previous.reps ? "green" : null,
+    };
+  }
   const tier: SetProgress =
     gained >= 2 - eps ? "purple" : gained >= 1 - eps ? "green" : "yellow";
   const weightChanged =
@@ -243,7 +276,7 @@ export function lastDoneAt(
 ): number | null {
   let latest: number | null = null;
   for (const s of sessions) {
-    if (s.templateId !== templateId || s.endedAt === null) continue;
+    if (s.templateId !== templateId || s.endedAt === null || !hasDoneSet(s)) continue;
     if (latest === null || s.endedAt > latest) latest = s.endedAt;
   }
   return latest;
@@ -368,6 +401,7 @@ function hitProgressionTarget(
   previousEntry: SessionExercise,
   beforePreviousEntry: SessionExercise | null,
   targetRepMin: number,
+  targetRepMax: number,
   bodyweight: boolean,
 ): boolean {
   const working = previousEntry.sets.filter((s) => s.type !== "warmup");
@@ -379,8 +413,11 @@ function hitProgressionTarget(
   ) {
     return false;
   }
-  if (targetRepMin > 0) {
-    return working.every((s) => s.reps >= targetRepMin);
+  // Double progression: with a range, weight goes up only once every working
+  // set reaches the top of it; with only a minimum, reaching that is enough.
+  const goal = targetRepMax > 0 ? Math.max(targetRepMax, targetRepMin) : targetRepMin;
+  if (goal > 0) {
+    return working.every((s) => s.reps >= goal);
   }
   if (!beforePreviousEntry) return false;
   const before = beforePreviousEntry.sets.filter((s) => s.type !== "warmup");
@@ -460,11 +497,16 @@ export function exerciseRecommendation({
   }
   const targetRepMin =
     currentEntry.targetRepMin ?? previousEntry.targetRepMin ?? 0;
+  const targetRepMax =
+    currentEntry.targetRepMax ?? previousEntry.targetRepMax ?? 0;
+  const goalReps =
+    targetRepMax > 0 ? Math.max(targetRepMax, targetRepMin) : targetRepMin;
   if (
     hitProgressionTarget(
       previousEntry,
       beforePreviousEntry,
       targetRepMin,
+      targetRepMax,
       bodyweight,
     )
   ) {
@@ -473,7 +515,7 @@ export function exerciseRecommendation({
         action: "progress",
         title: "Ready to progress",
         detail: `${
-          targetRepMin > 0
+          goalReps > 0
             ? "All working sets hit the target."
             : "All working sets improved over the session before."
         } Aim for more reps today.`,
@@ -483,7 +525,7 @@ export function exerciseRecommendation({
       action: "progress",
       title: "Ready to progress",
       detail: `${
-        targetRepMin > 0
+        goalReps > 0
           ? "All working sets hit the target."
           : "All working sets improved over the session before."
       } Add ${formatWeight(
@@ -496,8 +538,8 @@ export function exerciseRecommendation({
     action: "maintain",
     title: "Repeat last session",
     detail:
-      targetRepMin > 0
-        ? `Not every set reached ${targetRepMin} reps. Repeat last session's weights.`
+      goalReps > 0
+        ? `Not every set reached ${goalReps} reps. Repeat last session's weights.`
         : "Not every set improved over the session before. Repeat last session's weights.",
   };
 }
@@ -678,12 +720,16 @@ export function recommendationChanges(
   const working = entry.sets
     .map((set, index) => ({ set, index }))
     .filter(({ set }) => set.type !== "warmup");
+  // Advice is built on what was lifted last time; the set's own weight is
+  // only the fallback when last time has no matching set.
   const baseWeight = (set: SetEntry, index: number) => {
-    if (set.weight > 0) return set.weight;
     const prevSet = previousEntry
       ? matchingPrevSet(entry.sets, index, previousEntry.sets as SetEntry[])
       : null;
-    return prevSet ? convertWeight(prevSet.weight, prevSet.unit, set.unit) : 0;
+    if (prevSet && prevSet.weight > 0) {
+      return convertWeight(prevSet.weight, prevSet.unit, set.unit);
+    }
+    return set.weight;
   };
 
   if (action === "progress") {
@@ -804,4 +850,62 @@ export function formatElapsed(ms: number): string {
   return hours > 0
     ? `${hours}:${String(minutes).padStart(2, "0")}:${ss}`
     : `${minutes}:${ss}`;
+}
+
+/** A weight shown in another unit, to one decimal, so a blank box never hides a saved value. */
+export function weightInUnit(weight: number, from: Unit, to: Unit): number {
+  return Math.round(convertWeight(weight, from, to) * 10) / 10;
+}
+
+/** True when the workout has at least one done set; only those count as training. */
+export function hasDoneSet(session: Pick<Session, "exercises">): boolean {
+  return session.exercises.some((e) => e.sets.some((s) => s.done));
+}
+
+/** "HH:MM" on a 24-hour clock, or null when the text is not a valid time. */
+export function parseClockTime(text: string): { hours: number; minutes: number } | null {
+  const match = /^\s*(\d{1,2}):(\d{2})\s*$/.exec(text);
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  return hours < 24 && minutes < 60 ? { hours, minutes } : null;
+}
+
+export function formatClockTime(timestamp: number): string {
+  const d = new Date(timestamp);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+/**
+ * New start and end for a finished workout from two typed clock times. Both
+ * land on the start's day; an end earlier than the start means it ran past
+ * midnight. Returns null when either text is not a time.
+ */
+export function resolveWorkoutTimes(
+  startedAt: number,
+  startText: string,
+  endText: string,
+): { startedAt: number; endedAt: number } | null {
+  const start = parseClockTime(startText);
+  const end = parseClockTime(endText);
+  if (!start || !end) return null;
+  const day = new Date(startedAt);
+  const at = (hours: number, minutes: number, dayOffset = 0) =>
+    new Date(
+      day.getFullYear(),
+      day.getMonth(),
+      day.getDate() + dayOffset,
+      hours,
+      minutes,
+    ).getTime();
+  const nextStart = at(start.hours, start.minutes);
+  let nextEnd = at(end.hours, end.minutes);
+  if (nextEnd < nextStart) nextEnd = at(end.hours, end.minutes, 1);
+  return { startedAt: nextStart, endedAt: nextEnd };
+}
+
+/** The set list with `set` back at `index`, clamped to the end. */
+export function insertSetAt(sets: SetEntry[], set: SetEntry, index: number): SetEntry[] {
+  const at = Math.min(Math.max(index, 0), sets.length);
+  return [...sets.slice(0, at), set, ...sets.slice(at)];
 }

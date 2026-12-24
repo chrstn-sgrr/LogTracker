@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useKeepAwake } from "expo-keep-awake";
 import { router, useLocalSearchParams } from "expo-router";
 import { ScrollView, Text, View } from "react-native";
 import { RestBar } from "@/components/rest-bar";
+import { UndoBar } from "@/components/undo-bar";
+import type { RemovedSet } from "@/components/undo-bar";
 import { LiveExerciseCard } from "@/components/live-exercise-card";
 import { FinishSummarySheet } from "@/components/finish-summary-sheet";
 import { ReadinessSheet } from "@/components/readiness-sheet";
@@ -15,6 +17,7 @@ import {
 } from "@/components/ui";
 import {
   DEFAULT_REST_SECONDS,
+  bodyweightExerciseIds,
   exerciseRecommendation,
   isBodyweightExercise,
   formatElapsed,
@@ -49,6 +52,9 @@ export default function WorkoutScreen() {
   const updateSet = useAppStore((s) => s.updateSet);
   const updateSessionExercise = useAppStore((s) => s.updateSessionExercise);
   const removeSet = useAppStore((s) => s.removeSet);
+  const restoreSet = useAppStore((s) => s.restoreSet);
+  const [removed, setRemoved] = useState<RemovedSet | null>(null);
+  const dismissRemoved = useCallback(() => setRemoved(null), []);
   const finishSession = useAppStore((s) => s.finishSession);
   const discardSession = useAppStore((s) => s.discardSession);
   const setReadiness = useAppStore((s) => s.setReadiness);
@@ -74,8 +80,11 @@ export default function WorkoutScreen() {
   }, [session?.endedAt]);
 
   const recordBadges = useMemo(
-    () => (session ? sessionRecordBadges(session, sessions) : new Map()),
-    [session, sessions],
+    () =>
+      session
+        ? sessionRecordBadges(session, sessions, bodyweightExerciseIds(exercises))
+        : new Map(),
+    [session, sessions, exercises],
   );
 
   if (!hydrated) return <LoadingState />;
@@ -252,7 +261,17 @@ export default function WorkoutScreen() {
               onChangeMeta={(patch) =>
                 updateSessionExercise(session.id, entry.id, patch)
               }
-              onRemoveSet={(setId) => removeSet(session.id, entry.id, setId)}
+              onRemoveSet={(setId) => {
+                const index = entry.sets.findIndex((s) => s.id === setId);
+                if (index < 0) return;
+                setRemoved({
+                  sessionId: session.id,
+                  entryId: entry.id,
+                  set: entry.sets[index],
+                  index,
+                });
+                removeSet(session.id, entry.id, setId);
+              }}
               onAddSet={(type) => addSet(session.id, entry.id, type)}
               onRemoveExercise={() =>
                 removeExerciseFromSession(session.id, entry.id)
@@ -286,6 +305,16 @@ export default function WorkoutScreen() {
         </View>
       </ScrollView>
 
+      {removed && removed.sessionId === session.id && (
+        <UndoBar
+          message="Set removed"
+          onDismiss={dismissRemoved}
+          onUndo={() => {
+            restoreSet(removed.sessionId, removed.entryId, removed.set, removed.index);
+            setRemoved(null);
+          }}
+        />
+      )}
       {restEndsAt !== null && <RestBar endsAt={restEndsAt} />}
 
       {readinessOpen && (
@@ -306,6 +335,11 @@ export default function WorkoutScreen() {
           onSave={() => {
             setFinishedAt(null);
             finishSession(session.id);
+            router.replace("/(tabs)");
+          }}
+          onDiscard={() => {
+            setFinishedAt(null);
+            discardSession(session.id);
             router.replace("/(tabs)");
           }}
           onClose={() => setFinishedAt(null)}

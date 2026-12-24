@@ -5,10 +5,10 @@ import { formatSetLoad, isBodyweightExercise, workingSetNumbers } from "@/domain
 import { ExerciseCardHeader } from "@/components/exercise-card-header";
 import { rangeLabel } from "@/components/exercise-targets";
 import { EditableFinishedSetRow, FinishedSetRow } from "@/components/set-row";
-import { Label, Muted } from "@/components/ui";
+import { Button, Label, Muted } from "@/components/ui";
 
 export type FinishedSetPatch = Partial<
-  Pick<SetEntry, "weight" | "unit" | "reps" | "type">
+  Pick<SetEntry, "weight" | "unit" | "reps" | "type" | "done">
 >;
 
 /**
@@ -22,6 +22,8 @@ export function FinishedExerciseCard({
   recordBadges,
   editing = false,
   onChangeSet,
+  onRemoveSet,
+  onAddSet,
   onChangeNotes,
 }: {
   entry: SessionExercise;
@@ -30,6 +32,8 @@ export function FinishedExerciseCard({
   recordBadges?: Map<string, RecordKind[]>;
   editing?: boolean;
   onChangeSet?: (setId: string, patch: FinishedSetPatch) => void;
+  onRemoveSet?: (setId: string) => void;
+  onAddSet?: () => void;
   onChangeNotes?: (notes: string) => void;
 }) {
   const bodyweight = isBodyweightExercise(exercise);
@@ -69,6 +73,7 @@ export function FinishedExerciseCard({
               records={recordBadges?.get(set.id)}
               bodyweight={bodyweight}
               onChange={(patch) => onChangeSet?.(set.id, patch)}
+              onRemove={() => onRemoveSet?.(set.id)}
             />
           ) : (
             <FinishedSetRow
@@ -83,6 +88,15 @@ export function FinishedExerciseCard({
         )}
         {entry.sets.length === 0 && <Muted>No sets logged.</Muted>}
       </View>
+
+      {editing && (
+        <Button
+          title="Add set"
+          variant="secondary"
+          className="mt-3 w-full self-stretch"
+          onPress={() => onAddSet?.()}
+        />
+      )}
 
       {editing && (
         <View className="mt-3">

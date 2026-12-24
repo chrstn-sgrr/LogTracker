@@ -1,4 +1,4 @@
-import { convertWeight, normalizeBrand } from "./domain";
+import { convertWeight, hasDoneSet, normalizeBrand } from "./domain";
 import type {
   Folder,
   SetEntry,
@@ -8,6 +8,25 @@ import type {
   Unit,
 } from "./types";
 
+/** Epley loses accuracy past about 12 reps, so longer sets are left out of 1RM estimates. */
+export const MAX_ONE_REP_MAX_REPS = 12;
+
+/**
+ * A set that may feed a 1RM estimate: a working, AMRAP or failure set of at
+ * most 12 reps. Drop sets and back-off sets run on fatigue, so they would
+ * overstate it.
+ */
+export function countsForOneRepMax(
+  set: Pick<SetEntry, "type" | "reps">,
+): boolean {
+  const type = set.type ?? "working";
+  return (
+    (type === "working" || type === "amrap" || type === "failure") &&
+    set.reps > 0 &&
+    set.reps <= MAX_ONE_REP_MAX_REPS
+  );
+}
+
 /** Epley estimate: weight x (1 + reps / 30). */
 export function estimatedOneRepMax(weight: number, reps: number): number {
   if (weight <= 0 || reps <= 0) return 0;
@@ -15,13 +34,20 @@ export function estimatedOneRepMax(weight: number, reps: number): number {
 }
 
 /**
- * A set that can set or break a record: finished, not a warmup, with a
- * weight and reps. Warmups never count toward records or volume.
+ * A set that can set or break a record: finished, not a warmup, with reps and
+ * a weight. Bodyweight sets need no added weight. Warmups never count toward
+ * records or volume.
  */
 export function isRecordSet(
   set: Pick<SetEntry, "done" | "type" | "weight" | "reps">,
+  bodyweight = false,
 ): boolean {
-  return set.done && set.type !== "warmup" && set.weight > 0 && set.reps > 0;
+  return (
+    set.done &&
+    set.type !== "warmup" &&
+    (bodyweight || set.weight > 0) &&
+    set.reps > 0
+  );
 }
 
 export type RecordKind = "weight" | "reps" | "oneRepMax";
@@ -34,6 +60,8 @@ export const RECORD_LABELS: Record<RecordKind, string> = {
 
 /** One exercise's best marks, all weights in pounds. */
 export interface ExerciseRecords {
+  /** Bodyweight exercises record reps, never a 1RM. */
+  bodyweight: boolean;
   heaviest: number;
   bestOneRepMax: number;
   /** Most reps at each weight, keyed by weight in tenths of a pound. */
@@ -41,19 +69,20 @@ export interface ExerciseRecords {
 }
 
 const EPSILON = 1e-6;
+const NO_EXERCISES: ReadonlySet<string> = new Set();
 
 function weightKey(weightLb: number): number {
   return Math.round(weightLb * 10);
 }
 
-export function emptyRecords(): ExerciseRecords {
-  return { heaviest: 0, bestOneRepMax: 0, repsAtWeight: new Map() };
+export function emptyRecords(bodyweight = false): ExerciseRecords {
+  return { bodyweight, heaviest: 0, bestOneRepMax: 0, repsAtWeight: new Map() };
 }
 
 /** Which records `set` breaks against `records`; a mark with nothing before it is not a record. */
 export function recordsBrokenBy(
   records: ExerciseRecords,
-  set: Pick<SetEntry, "weight" | "unit" | "reps">,
+  set: Pick<SetEntry, "weight" | "unit" | "reps" | "type">,
 ): RecordKind[] {
   const weight = convertWeight(set.weight, set.unit, "lb");
   const broken: RecordKind[] = [];
@@ -63,6 +92,8 @@ export function recordsBrokenBy(
   const before = records.repsAtWeight.get(weightKey(weight));
   if (before !== undefined && set.reps > before) broken.push("reps");
   if (
+    !records.bodyweight &&
+    countsForOneRepMax(set) &&
     records.bestOneRepMax > 0 &&
     estimatedOneRepMax(weight, set.reps) > records.bestOneRepMax + EPSILON
   ) {
@@ -74,14 +105,16 @@ export function recordsBrokenBy(
 /** Fold one set into `records`, in place. */
 export function addSetToRecords(
   records: ExerciseRecords,
-  set: Pick<SetEntry, "weight" | "unit" | "reps">,
+  set: Pick<SetEntry, "weight" | "unit" | "reps" | "type">,
 ): void {
   const weight = convertWeight(set.weight, set.unit, "lb");
   records.heaviest = Math.max(records.heaviest, weight);
-  records.bestOneRepMax = Math.max(
-    records.bestOneRepMax,
-    estimatedOneRepMax(weight, set.reps),
-  );
+  if (!records.bodyweight && countsForOneRepMax(set)) {
+    records.bestOneRepMax = Math.max(
+      records.bestOneRepMax,
+      estimatedOneRepMax(weight, set.reps),
+    );
+  }
   const key = weightKey(weight);
   records.repsAtWeight.set(
     key,
@@ -92,15 +125,16 @@ export function addSetToRecords(
 /** Records per exercise id over every finished set of `sessions`. */
 export function computeRecords(
   sessions: Pick<Session, "exercises">[],
+  bodyweightIds: ReadonlySet<string> = NO_EXERCISES,
 ): Map<string, ExerciseRecords> {
   const all = new Map<string, ExerciseRecords>();
   for (const session of sessions) {
     for (const entry of session.exercises) {
       for (const set of entry.sets) {
-        if (!isRecordSet(set)) continue;
+        if (!isRecordSet(set, bodyweightIds.has(entry.exerciseId))) continue;
         let records = all.get(entry.exerciseId);
         if (!records) {
-          records = emptyRecords();
+          records = emptyRecords(bodyweightIds.has(entry.exerciseId));
           all.set(entry.exerciseId, records);
         }
         addSetToRecords(records, set);
@@ -119,7 +153,10 @@ export function recordSummary(
   bestOneRepMax: number;
   mostReps: { reps: number; weight: number } | null;
 } | null {
-  if (!records || records.heaviest <= 0) return null;
+  if (!records) return null;
+  if (records.heaviest <= 0 && !(records.bodyweight && records.repsAtWeight.size > 0)) {
+    return null;
+  }
   let mostReps: { reps: number; weightLb: number } | null = null;
   for (const [key, reps] of records.repsAtWeight) {
     const weightLb = key / 10;
@@ -148,6 +185,7 @@ export function recordSummary(
 export function sessionRecordBadges(
   session: Session,
   sessions: Session[],
+  bodyweightIds: ReadonlySet<string> = NO_EXERCISES,
 ): Map<string, RecordKind[]> {
   const earlier = sessions.filter(
     (s) =>
@@ -155,14 +193,15 @@ export function sessionRecordBadges(
       s.endedAt !== null &&
       s.startedAt < session.startedAt,
   );
-  const records = computeRecords(earlier);
+  const records = computeRecords(earlier, bodyweightIds);
   const badges = new Map<string, RecordKind[]>();
   for (const entry of session.exercises) {
+    const bodyweight = bodyweightIds.has(entry.exerciseId);
     for (const set of entry.sets) {
-      if (!isRecordSet(set)) continue;
+      if (!isRecordSet(set, bodyweight)) continue;
       let current = records.get(entry.exerciseId);
       if (!current) {
-        current = emptyRecords();
+        current = emptyRecords(bodyweight);
         records.set(entry.exerciseId, current);
       }
       const broken = recordsBrokenBy(current, set);
@@ -195,8 +234,10 @@ export interface ExerciseSessionRow {
   /** Done working sets with reps, in logged order. */
   sets: SetEntry[];
   bestSet: SetEntry | null;
-  /** Best estimated 1RM of the session, in the display unit. */
+  /** Best estimated 1RM of the session in the display unit; 0 when no set qualifies. */
   oneRepMax: number;
+  /** Most reps in one done working set. */
+  bestReps: number;
 }
 
 /** Past finished sessions of one exercise, newest first; sessions are expected newest-first. */
@@ -204,6 +245,7 @@ export function exerciseSessionRows(
   exerciseId: string,
   sessions: Session[],
   unit: Unit,
+  bodyweight = false,
 ): ExerciseSessionRow[] {
   const rows: ExerciseSessionRow[] = [];
   for (const session of sessions) {
@@ -216,14 +258,43 @@ export function exerciseSessionRows(
       if (sets.length === 0) continue;
       let bestSet: SetEntry | null = null;
       let oneRepMax = 0;
-      for (const set of sets) {
-        const estimate = estimatedOneRepMax(
-          convertWeight(set.weight, set.unit, unit),
-          set.reps,
-        );
-        if (estimate > oneRepMax) {
-          oneRepMax = estimate;
-          bestSet = set;
+      let bestReps = 0;
+      if (bodyweight) {
+        for (const set of sets) {
+          const better =
+            set.reps > bestReps ||
+            (set.reps === bestReps &&
+              bestSet !== null &&
+              convertWeight(set.weight, set.unit, "lb") >
+                convertWeight(bestSet.weight, bestSet.unit, "lb"));
+          if (better) {
+            bestReps = set.reps;
+            bestSet = set;
+          }
+        }
+      } else {
+        for (const set of sets) {
+          bestReps = Math.max(bestReps, set.reps);
+          if (!countsForOneRepMax(set)) continue;
+          const estimate = estimatedOneRepMax(
+            convertWeight(set.weight, set.unit, unit),
+            set.reps,
+          );
+          if (estimate > oneRepMax) {
+            oneRepMax = estimate;
+            bestSet = set;
+          }
+        }
+        if (!bestSet) {
+          // No set qualifies for a 1RM (all drop sets or long sets); show the biggest by volume.
+          let bestVolume = -1;
+          for (const set of sets) {
+            const volume = convertWeight(set.weight, set.unit, "lb") * set.reps;
+            if (volume > bestVolume) {
+              bestVolume = volume;
+              bestSet = set;
+            }
+          }
         }
       }
       rows.push({
@@ -233,6 +304,7 @@ export function exerciseSessionRows(
         sets,
         bestSet,
         oneRepMax,
+        bestReps,
       });
     }
   }
@@ -301,11 +373,12 @@ export function groupSessionsByWeek(sessions: Session[]): WeekGroup[] {
   return groups;
 }
 
-/** Workouts finished since this week's Monday. */
+/** Workouts with a done set finished since this week's Monday. */
 export function workoutsThisWeek(sessions: Session[], now: number): number {
   const weekStart = startOfWeek(now);
-  return sessions.filter((s) => s.endedAt !== null && s.endedAt >= weekStart)
-    .length;
+  return sessions.filter(
+    (s) => s.endedAt !== null && s.endedAt >= weekStart && hasDoneSet(s),
+  ).length;
 }
 
 /** "52 min" or "1 h 05 min". */
@@ -338,6 +411,7 @@ export function nextRoutineDay(
   let lastDone: Session | null = null;
   for (const session of sessions) {
     if (session.endedAt === null || !session.templateId) continue;
+    if (!hasDoneSet(session)) continue;
     if (!templates.some((t) => t.id === session.templateId)) continue;
     if (!lastDone || session.endedAt > (lastDone.endedAt ?? 0)) lastDone = session;
   }
