@@ -386,7 +386,7 @@ Local persistence behavior:
 
 - Corrupt, unreadable, or invalid stored data is cleared or reset field by field on load while valid records in the same snapshot are preserved. The next state change writes a clean snapshot.
 - Outdated snapshots are migrated to the current schema version and written back. Snapshots written by a newer schema version are ignored and left untouched rather than overwritten blindly.
-- Storage read or write failures fall back to in-memory operation; typed values remain in the store and the next state change retries writing the full snapshot. A dedicated local-write error banner is not implemented yet.
+- A failed write keeps typed values in the store, and the next state change retries it. A failed read, a missing year entry or a newer-version snapshot turns saving off so stored data is never overwritten; the "Changes are not saved" banner says which, and Replace data lifts it. A banner for a failed write is not implemented yet.
 
 If cloud sync is added later:
 
@@ -447,7 +447,7 @@ npx expo export -p web # static web build in dist/
 
 Local persistence is built: a versioned JSON snapshot (schema version 3, key `logtracker.state` plus device and per-year session entries) is written through Zustand's `persist` middleware to the Expo SQLite key-value store on phones and local storage on the web, debounced about 500 ms after the last state change and flushed when the app goes to the background or the page hides. It covers sessions, the active session id, routines (folders and day templates), custom exercises, bodyweight entries, and settings. The 250 seeded exercises are excluded from the saved state and rebuilt from the app bundle on hydration, so seed IDs stay stable without duplicating or storing seed records.
 
-The persistence layer lives in `src/persistence.ts` with the device adapter in `src/storage.ts`. It includes schema versioning, a migration entry point for older snapshots, validation and safe reset for corrupt or invalid fields, and a guard that ignores and does not overwrite snapshots from newer schema versions unless an explicit Replace data import lifts it. The running rest's end time (`restEndsAt`) is persisted with an open workout; other temporary UI state remains in screen components.
+The persistence layer lives in `src/persistence.ts` with the device adapters in `src/storage.ts` (web) and `src/storage.native.ts` (phones). It includes schema versioning, a migration entry point for older snapshots, validation and safe reset for corrupt or invalid fields, and a guard that ignores and does not overwrite snapshots from newer schema versions, or data that could not be read, unless an explicit Replace data import lifts it. The running rest's end time (`restEndsAt`) is persisted with an open workout; other temporary UI state remains in screen components.
 
 Expo SQLite is used today only as a key-value store; SQL tables remain a candidate if records need relational queries, per-record updates, or cloud-sync operation logs. That change can keep the same store actions and data types.
 
