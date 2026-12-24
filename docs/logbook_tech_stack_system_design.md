@@ -468,7 +468,7 @@ A Supabase client exists in `src/supabase.ts`, created only when the Supabase UR
 
 ### Database
 
-`supabase/` holds the migrations and pgTAP tests (`supabase/tests/database`). Seven tables hold one record type each, with sets nested inside the workout's JSON: `sessions`, `routine_folders`, `routine_days`, `custom_exercises`, `exercise_notes`, `bodyweight_entries` and `user_settings`. Every row has `user_id` (default: the token's `sub`, the Clerk user id), `updated_at`, `deleted_at` (a delete is a mark) and `server_updated_at`, and the primary key starts with `user_id`.
+`supabase/` holds the migrations and pgTAP tests (`supabase/tests/database`). Seven tables hold one record type each, with sets nested inside the workout's JSON: `sessions`, `routine_folders`, `routine_days`, `custom_exercises`, `exercise_notes`, `bodyweight_entries` and `user_settings`. Every row has `user_id` (default: the token's `sub`, the Clerk user id), `updated_at`, `deleted_at` (a delete is a mark; `user_settings` has none, it is never deleted) and `server_updated_at`, and the primary key starts with `user_id`.
 
 - Row Level Security is on for every table. A signed-in user reads, adds and changes only rows whose `user_id` equals their token's `sub`; there is no delete policy and no grant to `anon`.
 - `private.guard_sync_row` runs before every write: it skips a copy older than the stored one, refuses `updated_at` more than five minutes ahead and stamps `server_updated_at`.

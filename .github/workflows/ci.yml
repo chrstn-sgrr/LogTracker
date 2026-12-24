@@ -47,3 +47,4 @@ jobs:
           version: 3.8.0
       - run: supabase db start
       - run: supabase test db
+      - run: supabase db advisors --fail-on warn

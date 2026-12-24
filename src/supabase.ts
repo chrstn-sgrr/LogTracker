@@ -22,7 +22,14 @@ const clerkKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
 export const supabase =
   url && key && clerkKey
     ? createClient<Database>(url, key, {
-        accessToken: async () =>
-          (await getClerkInstance().session?.getToken()) ?? null,
+        accessToken: async () => {
+          // getClerkInstance throws on native, and returns undefined on web,
+          // until Clerk has loaded; a request must still go out signed out.
+          try {
+            return (await getClerkInstance()?.session?.getToken()) ?? null;
+          } catch {
+            return null;
+          }
+        },
       })
     : null;

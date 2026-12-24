@@ -1,4 +1,4 @@
--- Draft of the sync migration: one table per synced record type, owned by the
+-- Sync tables: one table per synced record type, owned by the
 -- Clerk user in the token's sub claim, readable and writable only by that user.
 
 create schema if not exists private;
@@ -128,13 +128,13 @@ begin
     execute format('revoke all on public.%I from anon, authenticated', t);
     execute format('grant select, insert, update on public.%I to authenticated', t);
     execute format('create policy "Users read their own rows" on public.%I
-      for select to authenticated using ((select auth.jwt() ->> ''sub'') = user_id)', t);
+      for select to authenticated using ((select auth.jwt()) ->> ''sub'' = user_id)', t);
     execute format('create policy "Users add their own rows" on public.%I
-      for insert to authenticated with check ((select auth.jwt() ->> ''sub'') = user_id)', t);
+      for insert to authenticated with check ((select auth.jwt()) ->> ''sub'' = user_id)', t);
     execute format('create policy "Users change their own rows" on public.%I
       for update to authenticated
-      using ((select auth.jwt() ->> ''sub'') = user_id)
-      with check ((select auth.jwt() ->> ''sub'') = user_id)', t);
+      using ((select auth.jwt()) ->> ''sub'' = user_id)
+      with check ((select auth.jwt()) ->> ''sub'' = user_id)', t);
   end loop;
 end
 $$;

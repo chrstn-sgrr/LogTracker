@@ -5,7 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // deploy) still run, and that it sends Clerk's session token to Supabase.
 const getToken = vi.fn();
 let session: { getToken: typeof getToken } | null = null;
-vi.mock("@clerk/expo", () => ({ getClerkInstance: () => ({ session }) }));
+let clerkLoaded = true;
+vi.mock("@clerk/expo", () => ({
+  getClerkInstance: () => {
+    if (!clerkLoaded) throw new Error("Clerk is not loaded");
+    return { session };
+  },
+}));
 
 async function loadClient() {
   vi.resetModules();
@@ -22,6 +28,7 @@ const URL = "https://example.supabase.co";
 
 beforeEach(() => {
   session = { getToken };
+  clerkLoaded = true;
   getToken.mockReset();
 });
 afterEach(() => {
@@ -67,6 +74,19 @@ describe("supabase client", () => {
   it("sends the publishable key alone when signed out", async () => {
     setEnv(URL, "sb_publishable_test", "pk_test_x");
     session = null;
+    const fetchMock = vi.fn(async () => new Response("[]", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const client = await loadClient();
+    await client!.from("sessions").select("id");
+    const headers = new Headers(
+      (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].headers,
+    );
+    expect(headers.get("authorization")).toBe("Bearer sb_publishable_test");
+  });
+
+  it("sends the publishable key alone before Clerk has loaded", async () => {
+    setEnv(URL, "sb_publishable_test", "pk_test_x");
+    clerkLoaded = false;
     const fetchMock = vi.fn(async () => new Response("[]", { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     const client = await loadClient();
