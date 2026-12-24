@@ -1,12 +1,13 @@
 import { useSyncExternalStore } from "react";
+import type { WriteBlock } from "./persistence";
 
-let newerVersionBlocked = false;
+let blockReason: WriteBlock | null = null;
 const listeners = new Set<() => void>();
 
-/** True while saved data from a newer app version keeps this build from saving. */
-export function setNewerVersionBlocked(blocked: boolean) {
-  if (newerVersionBlocked === blocked) return;
-  newerVersionBlocked = blocked;
+/** Why this build is not saving, or null while it is. */
+export function setWriteBlock(reason: WriteBlock | null) {
+  if (blockReason === reason) return;
+  blockReason = reason;
   listeners.forEach((listener) => listener());
 }
 
@@ -17,10 +18,10 @@ function subscribe(listener: () => void) {
   };
 }
 
-export function useNewerVersionBlocked(): boolean {
+export function useWriteBlock(): WriteBlock | null {
   return useSyncExternalStore(
     subscribe,
-    () => newerVersionBlocked,
-    () => false,
+    () => blockReason,
+    () => null,
   );
 }

@@ -85,7 +85,7 @@ The system must prioritize:
 
 | Area | Candidate | Status |
 |---|---|---|
-| Record-level database | Expo SQLite | Not built; current local persistence uses a versioned JSON snapshot |
+| Record-level database | Expo SQLite tables | Not built; SQLite is used only as a key-value store for the versioned JSON snapshot |
 | Accounts | Clerk (`@clerk/expo`, hosted authentication) | Built and optional: Settings has an Account section when `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` is set |
 | Cloud sync | Supabase PostgreSQL with Row-Level Security | Client configured in `src/supabase.ts` when its keys are set; no tables or sync yet |
 | Remote state | TanStack Query | Not installed; only relevant if remote sync is added |
@@ -131,7 +131,7 @@ The system must prioritize:
                             └──────────────────────────────────┘
 ```
 
-There is no synchronization code. The only network calls are Clerk's, and only when its key is set. A versioned JSON snapshot of sessions, the active session, routines, custom exercises, bodyweight entries, and settings is written through Zustand's `persist` middleware to AsyncStorage (native app storage on Android/iOS, `window.localStorage` on web). The 250 seeded exercises are not saved; they are rebuilt from the app bundle on load and merged ahead of restored custom exercises. A fresh install or cleared storage starts from defaults.
+There is no synchronization code. The only network calls are Clerk's, and only when its key is set. A versioned JSON snapshot of sessions, the active session, routines, custom exercises, bodyweight entries, and settings is written through Zustand's `persist` middleware to the Expo SQLite key-value store on Android/iOS and `window.localStorage` on web, split into entries (see section 13.1). The 250 seeded exercises are not saved; they are rebuilt from the app bundle on load and merged ahead of restored custom exercises. A fresh install or cleared storage starts from defaults.
 
 ---
 
@@ -329,7 +329,7 @@ Store actions cover creating and editing exercises, starting and finishing or di
 
 Persistence is wired into the store with Zustand's `persist` middleware. `src/persistence.ts` defines the storage key (`logtracker.state`), schema version 3 (version 2: record ids are UUIDs; version 3: updatedAt, deletedAt and positions), and the persisted snapshot: custom exercises plus sessions, active session id, settings, bodyweight entries, folders, and templates. Seeded exercises are omitted by `selectPersistedState` and rebuilt by `mergePersistedState` on hydration, so the 250-entry seed library is never written to storage and cannot duplicate on load.
 
-Version 3 saves the snapshot as separate entries: `logtracker.state` (records, plus the list of session years), `logtracker.state.device` (open workout, rest end, accent, corners) and `logtracker.state.sessions.<year>` (one per start year, rewritten only when one of its workouts changed; the main entry is written last). Writes stay off until the first read has finished and whenever a read failed. Sessions, folders, routine days, custom exercises and weigh-ins carry `updatedAt` and `deletedAt`; a delete moves the record to the store's `trash`, so no view reads it, and the saved snapshot keeps it as a mark. Last and latest reads sort by start time, and days and exercises carry `position`. On phones an entry missing from SQLite is copied once from AsyncStorage.
+Version 3 saves the snapshot as separate entries: `logtracker.state` (records, plus the list of session years), `logtracker.state.device` (open workout, rest end, accent, corners) and `logtracker.state.sessions.<year>` (one per start year, rewritten only when one of its workouts changed; the main entry is written last). Writes stay off until the first read has finished and whenever a read failed; the banner says why, and Replace data lifts either block. Sessions, folders, routine days, custom exercises and weigh-ins carry `updatedAt` and `deletedAt`; a delete moves the record to the store's `trash`, so no view reads it, and the saved snapshot keeps it as a mark. Last and latest reads sort by start time, and days and exercises carry `position`. On phones an entry missing from SQLite is copied once from AsyncStorage.
 
 `createVersionedStorage` wraps the device adapter from `src/storage.ts`. It validates the stored envelope: corrupt JSON or invalid shapes clear the bad key and fall back to defaults; snapshots older than the current version (including unversioned snapshots treated as version 0) run through `migratePersistedState` and are rewritten in the current format; snapshots from a newer schema version are ignored, a banner says changes are not saved, and further writes are skipped so that newer data is left untouched, until the person explicitly confirms Replace data on an import, which lifts the guard and saves the imported snapshot. Persisted fields are sanitized on load, so a malformed field resets to its default while valid records in the same snapshot remain. The Settings screen explains that data is saved locally.
 
@@ -401,6 +401,7 @@ The current automated test suite uses Vitest 5 and covers these files:
 
 - `src/domain.test.ts`: previous-performance lookup and brand separation, unit conversion and volume, rest options and formatting, chart point layout, set highlights, previous-set matching, warmup generation, readiness scoring and recommendations, exercise grouping, and weight formatting.
 - `src/persistence.test.ts`: version 2 id migration, malformed-record tolerance, and debounced saves.
+- `src/storage-v3.test.ts`: version 3 migration from a real version 2 snapshot, entry sizes, the load gate, the newer-version block, delete marks, ordering and positions.
 - `src/backup.test.ts`: export and import round trip, version 1 backup migration, and rejection of invalid files.
 - `src/uid.test.ts`: UUID formatting.
 - `src/store.test.ts`: building routines and templates, starting sessions from templates, warmup generation and sync, readiness and joint-pain storage, template snapshot behavior, accent presets, corner toggle, bodyweight logging rules, and versioned persistence (reload round-trip with seed-exercise exclusion, version 0 and unversioned migration, corrupt-data reset, malformed-field fallback, and newer-version handling).
@@ -444,11 +445,11 @@ npx expo export -p web # static web build in dist/
 
 ## 13.1 Local Persistence
 
-Local persistence is built: a versioned JSON snapshot (schema version 2, key `logtracker.state`) is written through Zustand's `persist` middleware to AsyncStorage, debounced about 500 ms after the last state change and flushed when the app goes to the background or the page hides. It covers sessions, the active session id, routines (folders and day templates), custom exercises, bodyweight entries, and settings. The 250 seeded exercises are excluded from the saved state and rebuilt from the app bundle on hydration, so seed IDs stay stable without duplicating or storing seed records.
+Local persistence is built: a versioned JSON snapshot (schema version 3, key `logtracker.state` plus device and per-year session entries) is written through Zustand's `persist` middleware to the Expo SQLite key-value store on phones and local storage on the web, debounced about 500 ms after the last state change and flushed when the app goes to the background or the page hides. It covers sessions, the active session id, routines (folders and day templates), custom exercises, bodyweight entries, and settings. The 250 seeded exercises are excluded from the saved state and rebuilt from the app bundle on hydration, so seed IDs stay stable without duplicating or storing seed records.
 
 The persistence layer lives in `src/persistence.ts` with the device adapter in `src/storage.ts`. It includes schema versioning, a migration entry point for older snapshots, validation and safe reset for corrupt or invalid fields, and a guard that ignores and does not overwrite snapshots from newer schema versions unless an explicit Replace data import lifts it. The running rest's end time (`restEndsAt`) is persisted with an open workout; other temporary UI state remains in screen components.
 
-Expo SQLite remains a candidate later if records need relational queries, per-record updates, or cloud-sync operation logs. That change can keep the same store actions and data types.
+Expo SQLite is used today only as a key-value store; SQL tables remain a candidate if records need relational queries, per-record updates, or cloud-sync operation logs. That change can keep the same store actions and data types.
 
 ## 13.2 Optional Cloud Sync and Accounts
 
@@ -503,7 +504,7 @@ The LLM should not directly control the workout. Premium intelligence must remai
 | Navigation | Expo Router with typed routes |
 | UI styling | NativeWind 4 and Tailwind CSS 3 with a custom UI kit |
 | Client state | Zustand 5 with `persist` middleware |
-| Local persistence | AsyncStorage 2.2 with a versioned JSON snapshot (schema version 2); seeded exercises excluded |
+| Local persistence | Expo SQLite key-value store on phones, local storage on web; versioned JSON snapshot (schema version 3) split into entries; seeded exercises excluded |
 | Accounts and backend | Optional Clerk sign-in; Supabase client configured, no tables or sync |
 | Exercise library | Generated from `@bryllim/workout-guide` plus custom exercises |
 | Set types | Working, warmup, dropset, AMRAP, failure, backoff |
@@ -520,7 +521,7 @@ The LLM should not directly control the workout. Premium intelligence must remai
 
 The following should be finalized as the app grows:
 
-- Whether and when durable records move from the versioned JSON snapshot to Expo SQLite or another record-level store
+- Whether and when durable records move from the versioned JSON snapshot to SQLite tables or another record-level store
 - Whether and when cloud sync or accounts are added
 - Whether to keep the custom bodyweight chart or adopt a charting library
 - Background sync limitations on Android and iOS, if sync is added

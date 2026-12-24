@@ -285,6 +285,35 @@ describe("load gate", () => {
     expect(writes).toEqual([]);
   });
 
+  it("reports an unreadable block and lets Replace data restore saving", async () => {
+    const reasons: (string | null)[] = [];
+    const entries = new Map<string, string>();
+    let failing = true;
+    const adapter: KeyValueStorage = {
+      getItem: async (key) => {
+        if (failing) throw new Error("disk unreadable");
+        return entries.get(key) ?? null;
+      },
+      setItem: async (key, value) => {
+        entries.set(key, value);
+      },
+      removeItem: async () => undefined,
+    };
+    const saves = createDebouncedStorage(
+      createVersionedStorage(adapter, { onWriteBlock: (r) => reasons.push(r) }),
+      0,
+    );
+    const store = createAppStore(saves);
+    await new Promise((resolve) => store.persist.onFinishHydration(resolve));
+    expect(reasons).toEqual(["unreadable"]);
+
+    failing = false;
+    store.getState().replaceData(selectPersistedState(store.getState()));
+    saves.flush();
+    await vi.waitFor(() => expect(entries.has(STORAGE_KEY)).toBe(true));
+    expect(reasons).toEqual(["unreadable", null]);
+  });
+
   it("keeps saving off when a year entry the main entry lists is missing", async () => {
     const seeded = memory({ [STORAGE_KEY]: V2_RAW });
     openStore(seeded.adapter).saves.flush();
@@ -302,16 +331,16 @@ describe("load gate", () => {
 // "Replace data still lifts the newer-version write guard (LOGT-16)".
 describe("newer version snapshot", () => {
   it("reports the block, writes nothing, and lifts it on replace", () => {
-    const calls: boolean[] = [];
+    const calls: (string | null)[] = [];
     const { adapter, entries, writes } = memory({
       [STORAGE_KEY]: JSON.stringify({ version: STORAGE_VERSION + 1, state: { unit: "kg" } }),
     });
     const saves = createDebouncedStorage(
-      createVersionedStorage(adapter, { onNewerVersion: (b) => calls.push(b) }),
+      createVersionedStorage(adapter, { onWriteBlock: (r) => calls.push(r) }),
       0,
     );
     const store = createAppStore(saves);
-    expect(calls).toEqual([true]);
+    expect(calls).toEqual(["newer-version"]);
 
     store.getState().setUnit("kg");
     saves.flush();
@@ -320,7 +349,7 @@ describe("newer version snapshot", () => {
 
     store.getState().replaceData(selectPersistedState(store.getState()));
     saves.flush();
-    expect(calls).toEqual([true, false]);
+    expect(calls).toEqual(["newer-version", null]);
     expect(JSON.parse(entries.get(STORAGE_KEY)!).version).toBe(STORAGE_VERSION);
   });
 });

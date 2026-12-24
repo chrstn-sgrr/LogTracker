@@ -25,7 +25,7 @@ import {
 } from "./persistence";
 import type { GuardedStorage, PersistedState, Trash } from "./persistence";
 import { stampChanges } from "./record-stamps";
-import { setNewerVersionBlocked } from "./storage-status";
+import { setWriteBlock } from "./storage-status";
 import { createSeedExercises } from "./seed";
 import { deviceStorage } from "./storage";
 import { DEFAULT_ACCENT_ID, getAccentPreset } from "./theme";
@@ -996,7 +996,7 @@ const createAppState: StateCreator<AppState> = (rawSet, get, api) => {
 const SAVE_DELAY_MS = 500;
 const deviceSaves = createDebouncedStorage(
   createVersionedStorage(deviceStorage, {
-    onNewerVersion: setNewerVersionBlocked,
+    onWriteBlock: setWriteBlock,
   }),
   SAVE_DELAY_MS,
 );

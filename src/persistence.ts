@@ -24,7 +24,7 @@ export const STORAGE_VERSION = 3;
 /** Newest version whose whole snapshot lives under STORAGE_KEY alone. */
 const WHOLE_SNAPSHOT_VERSION = 2;
 
-/** Storage API shared by AsyncStorage on device and the in-memory test adapter. */
+/** Storage API shared by the device adapters (SQLite kv-store, local storage) and the in-memory test adapter. */
 export interface KeyValueStorage {
   getItem: (key: string) => string | null | Promise<string | null>;
   setItem: (key: string, value: string) => void | Promise<void>;
@@ -569,9 +569,12 @@ export interface GuardedStorage<S> extends PersistStorage<S> {
   allowWrites?: () => void;
 }
 
+/** Why saving is off: a newer app version wrote the data, or it could not be read. */
+export type WriteBlock = "newer-version" | "unreadable";
+
 export interface VersionedStorageOptions {
-  /** Called with true when a newer app version's snapshot blocks saving, false when that is lifted. */
-  onNewerVersion?: (blocked: boolean) => void;
+  /** Called with the reason saving turns off, and with null when Replace data lifts it. */
+  onWriteBlock?: (reason: WriteBlock | null) => void;
 }
 
 /** Keys of the entries one snapshot is split across; the main key keeps its name. */
@@ -627,7 +630,7 @@ export function createVersionedStorage(
 
   const blockForNewerVersion = () => {
     blockWrites = true;
-    options.onNewerVersion?.(true);
+    options.onWriteBlock?.("newer-version");
   };
 
   const readEntry = (key: string): MaybePromise<unknown> =>
@@ -806,11 +809,14 @@ export function createVersionedStorage(
     // app version wrote, so the imported snapshot must be saved.
     allowWrites: () => {
       blockWrites = false;
-      options.onNewerVersion?.(false);
+      // A failed read never sets `loaded`; Replace data supplies the state to save.
+      loaded = true;
+      options.onWriteBlock?.(null);
     },
     getItem: (name) => {
       const failed = () => {
         blockWrites = true;
+        options.onWriteBlock?.("unreadable");
         return null;
       };
       try {

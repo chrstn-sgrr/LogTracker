@@ -1,9 +1,10 @@
 import { Text, View } from "react-native";
-import { useNewerVersionBlocked } from "@/storage-status";
+import { useWriteBlock } from "@/storage-status";
 
-/** Shown while data from a newer app version keeps this build from saving. */
+/** Shown while saving is off, so a change made now is not silently lost. */
 export function StorageBanner() {
-  if (!useNewerVersionBlocked()) return null;
+  const reason = useWriteBlock();
+  if (reason === null) return null;
   return (
     <View
       accessibilityRole="alert"
@@ -13,8 +14,9 @@ export function StorageBanner() {
         Changes are not saved
       </Text>
       <Text className="text-xs text-amber-200">
-        Your saved data comes from a newer version of LogTracker. Update the
-        app to keep your changes.
+        {reason === "newer-version"
+          ? "Your saved data comes from a newer version of LogTracker. Update the app to keep your changes."
+          : "Your saved data could not be read, so LogTracker will not overwrite it. Restart the app, or import a backup in Settings."}
       </Text>
     </View>
   );
