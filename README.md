@@ -23,6 +23,23 @@ npm run web        # web only
 The app uses `expo-document-picker`, `expo-file-system` and `expo-sharing`,
 which Expo Go includes.
 
+## Web app on Vercel
+
+The web build runs on Vercel Hobby at its free `vercel.app` address. Every push
+to `main` deploys production, and every pull request gets a preview. The build
+command is `expo export -p web`; `vercel.json` rewrites the dynamic routes to
+their static shells.
+
+The project's environment variables are set for Production, Preview and
+Development:
+
+- `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` – the Clerk development instance's `pk_test` key
+- `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_KEY` – the hosted Supabase project's URL and publishable key
+
+Expo inlines `EXPO_PUBLIC_` values at build time, so after changing one, redeploy.
+The Clerk development instance is set to restricted sign-up, because the
+`vercel.app` address is public. Invite an account before it can sign in.
+
 ## Check it
 
 ```bash
