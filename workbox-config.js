@@ -20,7 +20,7 @@ module.exports = {
   // cache-busting reloads for files the browser already fetched on first load.
   dontCacheBustURLsMatching: /[.-][0-9a-f]{32}\./,
   navigateFallback: "/index.html",
-  // Dynamic routes are handled offline in sw-extra.js so each gets its own static shell.
+  // Dynamic routes are served by sw-extra.js so each gets its own static shell.
   navigateFallbackDenylist: [/^\/(workout|session|exercise|folder|template)\/[^/]+$/],
   importScripts: ["/sw-extra.js"],
   runtimeCaching: [
