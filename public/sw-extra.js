@@ -1,5 +1,5 @@
 // Loaded by the generated Workbox service worker before Workbox registers its own handlers.
-// Handles offline navigation shells for dynamic routes, mirroring vercel.json.
+// Serves precached static shells first for dynamic routes, mirroring vercel.json.
 
 const DYNAMIC_ROUTE_PATTERN =
   /^\/(workout|session|exercise|folder|template)\/[^/]+$/;
@@ -24,10 +24,12 @@ self.addEventListener("fetch", (event) => {
   if (!DYNAMIC_ROUTE_PATTERN.test(url.pathname)) return;
 
   event.respondWith(
-    fetch(request).catch(async () => {
+    (async () => {
+      // Answer from the active worker's precached shell first so weak gym
+      // signal never blocks navigation and deploys cannot mix code mid-workout.
       const shell = await matchPrecachedShell(url.pathname);
       if (shell) return shell;
-      return Response.error();
-    }),
+      return fetch(request);
+    })(),
   );
 });

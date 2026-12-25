@@ -12,8 +12,6 @@ http.createServer((req, res) => {
   else if (fs.existsSync(file + ".html")) file = file + ".html";
   else if (fs.existsSync(path.join(file, "index.html"))) file = path.join(file, "index.html");
   else file = path.join(root, "index.html");
-  const headers = { "content-type": types[path.extname(file)] || "application/octet-stream" };
-  if (p === "/sw.js" || p === "/sw-extra.js") headers["cache-control"] = "no-cache, no-store, must-revalidate";
-  res.writeHead(200, headers);
+  res.writeHead(200, { "content-type": types[path.extname(file)] || "application/octet-stream" });
   fs.createReadStream(file).pipe(res);
 }).listen(port, "127.0.0.1", () => console.log("serving", port));
