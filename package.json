@@ -49,13 +49,15 @@
     "prettier-plugin-tailwindcss": "^0.8.1",
     "supabase": "3.8.0",
     "typescript": "~6.0.3",
-    "vitest": "^5.0.1"
+    "vitest": "^5.0.1",
+    "workbox-cli": "^7.4.1"
   },
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
+    "build:web": "expo export -p web && workbox generateSW workbox-config.js",
     "lint": "expo lint",
     "test": "vitest run",
     "e2e": "playwright test",
