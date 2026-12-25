@@ -25,3 +25,11 @@ export function useWriteBlock(): WriteBlock | null {
     () => null,
   );
 }
+
+export function getWriteBlock(): WriteBlock | null {
+  return blockReason;
+}
+
+export function subscribeWriteBlock(listener: () => void) {
+  return subscribe(listener);
+}
