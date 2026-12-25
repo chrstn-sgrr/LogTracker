@@ -27,8 +27,9 @@ which Expo Go includes.
 
 The web build runs on Vercel Hobby at its free `vercel.app` address. Every push
 to `main` deploys production, and every pull request gets a preview. The build
-command is `expo export -p web`; `vercel.json` rewrites the dynamic routes to
-their static shells.
+command is `npm run build:web`, which exports the static web app and generates
+its Workbox service worker; `vercel.json` rewrites the dynamic routes to their
+static shells.
 
 The project's environment variables are set for Production, Preview and
 Development:
@@ -46,7 +47,7 @@ The Clerk development instance is set to restricted sign-up, because the
 npm run lint
 npm run typecheck
 npm test           # vitest
-npx expo export -p web && npm run e2e   # Playwright journeys on the web build
+npm run build:web && npm run e2e   # Playwright journeys on the web build
 ```
 
 CI runs the same three on every pull request and on pushes to `main`, and the

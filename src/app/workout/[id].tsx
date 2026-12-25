@@ -28,6 +28,7 @@ import {
   sessionVolume,
 } from "@/domain";
 import { setKindOf } from "@/set-kinds";
+import { requestPersistentStorageOnce } from "@/storage-persist";
 import { sessionRecordBadges } from "@/progress";
 import { useAppStore, useStoreHydrated } from "@/store";
 
@@ -292,6 +293,7 @@ export default function WorkoutScreen() {
           onSave={() => {
             setFinishedAt(null);
             finishSession(session.id);
+            requestPersistentStorageOnce();
             router.replace("/(tabs)");
           }}
           onDiscard={() => {

@@ -3,7 +3,7 @@ import { defineConfig } from "@playwright/test";
 const PORT = 8787;
 const baseURL = `http://127.0.0.1:${PORT}`;
 
-// The journeys run on the web export, so `npx expo export -p web` must run first.
+// The journeys run on the web export and service worker, so `npm run build:web` must run first.
 export default defineConfig({
   testDir: "e2e",
   testMatch: /.*\.spec\.ts/,

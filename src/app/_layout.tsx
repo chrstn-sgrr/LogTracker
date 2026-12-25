@@ -12,6 +12,7 @@ import { BG } from "@/constants";
 import { useAppStore } from "@/store";
 import { RestWatcher } from "@/rest-watcher";
 import { StorageBanner } from "@/components/storage-banner";
+import { UpdateBanner } from "@/components/update-banner";
 import { useFlushSavesOnBackground } from "@/use-flush-saves";
 import { getAccentPreset } from "@/theme";
 import { clerkEnabled, clerkPublishableKey } from "@/clerk";
@@ -79,6 +80,7 @@ function AppLayout() {
       {clerkEnabled ? <SyncRunner /> : null}
       <View style={COLUMN_STYLE}>
       <StorageBanner />
+      <UpdateBanner />
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: BG },
